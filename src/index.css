@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #f8f5ec;
+    color: #292524;
+  }
+
+  h1, h2, .font-note-serif {
+    font-family: 'Newsreader', Georgia, serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Goodnotes Dot-Grid Paper Background */
+.bg-notebook-paper {
+  background-color: #fbf8f1;
+  background-image: radial-gradient(#d5cdc0 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.paper-card {
+  background-color: #fffefb;
+  border: 1px solid #e4dccb;
+  box-shadow: 0 1px 3px rgba(68, 56, 36, 0.05), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+}
+
+.paper-inset {
+  background-color: #f8f4ea;
+  border: 1px solid #e6decb;
+}
+
+/* Semantic Color Utility Tokens matching Goodnotes Checklist */
+/* World = Green (#15803d), Camera = Blue (#1d4ed8), Image = Purple (#7e22ce), Intrinsics K = Amber (#b45309), Translation t = Orange (#c2410c) */
+
+/* Custom Range Sliders (Warm Notebook Style) */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e5dec9;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #1d4ed8;
+  border: 2.5px solid #fffefb;
+  box-shadow: 0 1px 4px rgba(29, 78, 216, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+input[type="range"].slider-world::-webkit-slider-thumb {
+  background: #15803d;
+  box-shadow: 0 1px 4px rgba(21, 128, 61, 0.35);
+}
+
+input[type="range"].slider-camera::-webkit-slider-thumb {
+  background: #1d4ed8;
+  box-shadow: 0 1px 4px rgba(29, 78, 216, 0.35);
+}
+
+input[type="range"].slider-image::-webkit-slider-thumb {
+  background: #7e22ce;
+  box-shadow: 0 1px 4px rgba(126, 34, 206, 0.35);
+}
+
+input[type="range"].slider-intrinsics::-webkit-slider-thumb,
+input[type="range"].slider-amber::-webkit-slider-thumb {
+  background: #b45309;
+  box-shadow: 0 1px 4px rgba(180, 83, 9, 0.35);
+}
+
+input[type="range"].slider-translation::-webkit-slider-thumb {
+  background: #c2410c;
+  box-shadow: 0 1px 4px rgba(194, 65, 12, 0.35);
+}
+
+input[type="range"].slider-emerald::-webkit-slider-thumb {
+  background: #15803d;
+  box-shadow: 0 1px 4px rgba(21, 128, 61, 0.35);
+}
+
+input[type="range"].slider-violet::-webkit-slider-thumb {
+  background: #7e22ce;
+  box-shadow: 0 1px 4px rgba(126, 34, 206, 0.35);
+}
+
+input[type="range"].slider-rose::-webkit-slider-thumb {
+  background: #be123c;
+  box-shadow: 0 1px 4px rgba(190, 18, 60, 0.35);
+}
+
+/* KaTeX Notebook Styling */
+.katex-display {
+  margin: 0.45rem 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.katex {
+  font-size: 1.04em;
+  color: #1c1917;
+}
+
+/* Warm subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f3ede0;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cfc5b0;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b5a88f;
+}
