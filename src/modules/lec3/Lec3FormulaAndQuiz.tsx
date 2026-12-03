@@ -85,12 +85,12 @@ const SLIDE89_QUESTIONS = [
   {
     id: 3,
     q: 'Describe the general PnP problem and the behavior of its solutions for 1, 2, 3, and 4 points.',
-    a: 'PnP estimates the 6-DoF pose (R, T) of an ALREADY CALIBRATED camera from n 3D-2D correspondences. 1 point: infinite unbounded solutions. 2 points: infinite but bounded (camera lies on the constant-inscribed-angle toroid around AB). 3 non-collinear points (P3P): up to 4 positive solutions. 4 points: unique solution.',
+    a: 'PnP estimates the 6-DoF pose (R, T) of an ALREADY CALIBRATED camera (K known) from n 3D–2D correspondences. 1 point: infinite unbounded solutions. 2 points: infinite but bounded (camera lies on the constant-inscribed-angle toroid around AB). 3 non-collinear points (P3P): up to 4 positive candidate poses. A 4th point usually resolves the P3P ambiguity by checking reprojection error.',
   },
   {
     id: 4,
-    q: 'Explain the working principle of P3P, why we need 4 points, and the key difference between P3P and EPnP.',
-    a: 'P3P writes 3 Law-of-Cosines equations relating known triangle sides (s₁,s₂,s₃) and ray angles to unknown depths (L_A,L_B,L_C). Three quadratic equations have ≤ 8 roots; sign symmetry cuts this to ≤ 4 positive roots via a quartic polynomial. A 4th point disambiguates to the 1 true pose. Key difference: P3P uses exactly 3 (+1) points, whereas EPnP handles arbitrary n ≥ 4 points in O(n) time by expressing all n points as weighted sums of 4 virtual control points.',
+    q: 'Explain the working principle of P3P, why we use a 4th point, and the key difference between P3P and EPnP.',
+    a: 'P3P writes 3 Law-of-Cosines equations relating known triangle sides (s₁,s₂,s₃) and ray angles to unknown ray lengths (L_A,L_B,L_C). Three quadratic equations have ≤ 8 roots; sign symmetry cuts this to ≤ 4 positive roots via a quartic polynomial. A 4th point usually resolves the ambiguity by picking the candidate with minimum reprojection error. Key difference: P3P uses 3 (+1) points, whereas EPnP handles arbitrary n ≥ 4 suitable correspondences (including planar configurations) in O(n) time via 4 virtual control points.',
   },
   {
     id: 5,

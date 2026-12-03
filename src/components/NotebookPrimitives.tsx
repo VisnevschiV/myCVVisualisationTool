@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, SkipForward } from 'lucide-react';
 
 /**
  * Shared Semantic Palette — matches the user's Goodnotes scheme across ALL formulas,
@@ -10,11 +10,12 @@ export const NOTE_COLORS = {
   worldBg: '#dcfce7',
   camera: '#1d4ed8',      // Blue: P_C, camera axes, forward depth Z_C, camera-space directions
   cameraBg: '#dbeafe',
-  image: '#7e22ce',       // Purple: normalized coords, measured pixels, projected pixels
+  image: '#7e22ce',       // Purple: measured/projected pixels (u, v)
+  imageNorm: '#9333ea',   // Lighter purple shade for normalized coords (u_bar, v_bar)
   imageBg: '#f3e8ff',
-  intrinsics: '#b45309',  // Amber: K, focal lengths, principal point
+  intrinsics: '#b45309',  // Gold/Amber: K, focal lengths, principal point
   intrinsicsBg: '#fef3c7',
-  translation: '#c2410c', // Orange: origin-to-origin arrow, translation column
+  translation: '#c2410c', // Orange: origin-to-origin arrow, translation column, residual arrow
   translationBg: '#ffedd5',
   neutral: '#334155',     // Operators & inactive terms
   muted: '#64748b',
@@ -28,9 +29,9 @@ export function SemanticColorLegend() {
   const items = [
     { label: 'World / Board (W)', shape: '■', color: 'text-[#15803d] bg-[#dcfce7] border-[#86efac]' },
     { label: 'Camera (C, Zc)', shape: '▲', color: 'text-[#1d4ed8] bg-[#dbeafe] border-[#93c5fd]' },
-    { label: 'Image (px / norm)', shape: '●', color: 'text-[#7e22ce] bg-[#f3e8ff] border-[#d8b4fe]' },
+    { label: 'Image (norm ū,v̄ / px u,v)', shape: '●', color: 'text-[#7e22ce] bg-[#f3e8ff] border-[#d8b4fe]' },
     { label: 'Intrinsics (K)', shape: '◆', color: 'text-[#b45309] bg-[#fef3c7] border-[#fcd34d]' },
-    { label: 'Translation (t)', shape: '→', color: 'text-[#c2410c] bg-[#ffedd5] border-[#fdba74]' },
+    { label: 'Translation (t) / Residual (r)', shape: '→', color: 'text-[#c2410c] bg-[#ffedd5] border-[#fdba74]' },
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
@@ -74,40 +75,103 @@ export function ExpandableDerivation({
   );
 }
 
-/** Reusable Knowns -> Formula -> Substitution -> Check card for worked examples */
+/**
+ * Reusable Knowns -> Formula -> Substitute & Calculate -> Check card for worked examples.
+ * Supports step-by-step practice reveal so you can try each next step before revealing it!
+ */
 export function WorkedExampleBox({
   title,
   knowns,
   formula,
   substitution,
   check,
+  defaultStepByStep = false,
 }: {
   title: string;
   knowns: React.ReactNode;
   formula: React.ReactNode;
   substitution: React.ReactNode;
   check: React.ReactNode;
+  defaultStepByStep?: boolean;
 }) {
+  const [revealedCount, setRevealedCount] = useState<number>(defaultStepByStep ? 1 : 4);
+
+  const steps: { id: number; label: string; content: React.ReactNode; isCheck?: boolean }[] = [
+    { id: 1, label: '1. Knowns', content: knowns },
+    { id: 2, label: '2. Formula', content: formula },
+    { id: 3, label: '3. Substitute & Calculate', content: substitution },
+    { id: 4, label: '4. Check', content: check, isCheck: true },
+  ];
+
+  const isStepping = revealedCount < 4;
+
   return (
     <div className="paper-card rounded-2xl p-5 space-y-4">
-      <h4 className="text-base font-bold text-stone-900">{title}</h4>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-base font-bold text-stone-900">{title}</h4>
+        <div className="flex items-center gap-1.5">
+          {isStepping ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setRevealedCount((c) => Math.min(4, c + 1))}
+                className="px-2.5 py-1 rounded-lg bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <SkipForward className="w-3 h-3" /> Reveal Step {revealedCount + 1}/4
+              </button>
+              <button
+                type="button"
+                onClick={() => setRevealedCount(4)}
+                className="px-2.5 py-1 rounded-lg bg-[#f8f4ea] hover:bg-[#eee7d8] border border-[#dcd2bc] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Eye className="w-3 h-3" /> Show All
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setRevealedCount(1)}
+              className="px-2.5 py-1 rounded-lg bg-[#f8f4ea] hover:bg-[#eee7d8] border border-[#dcd2bc] text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <EyeOff className="w-3 h-3" /> Practice Step-by-Step
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-        <div className="rounded-xl bg-[#f8f4ea] border border-[#e5decb] p-3.5 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">1. Knowns</div>
-          <div className="text-stone-800">{knowns}</div>
-        </div>
-        <div className="rounded-xl bg-[#f8f4ea] border border-[#e5decb] p-3.5 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">2. Formula</div>
-          <div className="text-stone-800">{formula}</div>
-        </div>
-        <div className="rounded-xl bg-[#f8f4ea] border border-[#e5decb] p-3.5 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">3. Substitution</div>
-          <div className="text-stone-800">{substitution}</div>
-        </div>
-        <div className="rounded-xl bg-[#eef8f0] border border-[#bbf7d0] p-3.5 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#15803d]">4. Check</div>
-          <div className="text-stone-800">{check}</div>
-        </div>
+        {steps.map((st) => {
+          const visible = st.id <= revealedCount;
+          return (
+            <div
+              key={st.id}
+              className={`rounded-xl border p-3.5 space-y-1.5 transition ${
+                st.isCheck
+                  ? 'bg-[#eef8f0] border-[#bbf7d0]'
+                  : 'bg-[#f8f4ea] border-[#e5decb]'
+              }`}
+            >
+              <div
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  st.isCheck ? 'text-[#15803d]' : 'text-stone-500'
+                }`}
+              >
+                {st.label}
+              </div>
+              {visible ? (
+                <div className="text-stone-800">{st.content}</div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setRevealedCount(st.id)}
+                  className="w-full py-3 rounded-lg border border-dashed border-[#c7bca5] bg-[#fffefb]/70 hover:bg-[#fffefb] text-stone-600 font-semibold text-xs transition cursor-pointer"
+                >
+                  Try this step on paper first, then click to reveal →
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

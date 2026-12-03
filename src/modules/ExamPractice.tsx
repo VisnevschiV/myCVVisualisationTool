@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { GraduationCap, CheckCircle2, Eye, EyeOff, RefreshCw, Sparkles } from 'lucide-react';
 import { MathTex } from '../components/MathTex';
+import { SliderControl } from '../components/SliderControl';
+import { ExpandableDerivation } from '../components/NotebookPrimitives';
 import { Mat3, Vec3, mat3ToLatex, mat3Vec, vec3ToLatex, vecScale } from '../utils/math3d';
 
 interface DrillScenario {
@@ -156,6 +158,12 @@ export function ExamPractice() {
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
   const [masteredIds, setMasteredIds] = useState<Record<number, boolean>>({});
 
+  // Homework drills state: Homogeneous A & C, Vanishing +-45 deg, Weak Perspective
+  const [homChoice, setHomChoice] = useState<'A' | 'B' | 'C' | 'D' | null>(null);
+  const [vpAngleSign, setVpAngleSign] = useState<'plus' | 'minus' | 'both'>('both');
+  const [weakSceneZ0, setWeakSceneZ0] = useState(10.0);
+  const [weakDeltaZ, setWeakDeltaZ] = useState(1.0);
+
   const drill = DRILLS[drillIdx];
   const drillTcw = useMemo(
     () => mat3Vec(drill.R_CW, vecScale(drill.t_WC_in_W, -1)),
@@ -257,9 +265,113 @@ export function ExamPractice() {
         )}
       </div>
 
-      {/* PART 2: Slide 80 Understanding Check Cards */}
+      {/* PART 1.5: Homework Drills — Homogeneous [6,3,2]ᵀ (A & C), Vanishing ±45° XZ, Weak Perspective */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Drill A: Homogeneous Coordinates [6, 3, 2]^T */}
+        <div className="paper-card rounded-2xl p-5 space-y-3">
+          <div className="text-xs font-bold text-[#7e22ce] uppercase">HW Drill: Homogeneous Scale ([6, 3, 2]ᵀ)</div>
+          <p className="text-xs text-stone-700 leading-relaxed">
+            Which homogeneous vectors represent the <strong>same 2D point</strong> as{' '}
+            <MathTex tex="[6, 3, 2]^T \mapsto (3,\; 1.5)" />? Click to test each:
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 font-mono text-xs">
+            {[
+              { id: 'A' as const, vec: '[6, 3, 2]ᵀ', ok: true, note: 'λ=1 → (3, 1.5) ✓' },
+              { id: 'B' as const, vec: '[6, 3, 1]ᵀ', ok: false, note: '÷1 → (6, 3) ≠ (3, 1.5) ✗' },
+              { id: 'C' as const, vec: '[12, 6, 4]ᵀ', ok: true, note: 'λ=2 → (3, 1.5) ✓' },
+              { id: 'D' as const, vec: '[3, 3, 2]ᵀ', ok: false, note: '÷2 → (1.5, 1.5) ✗' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setHomChoice(opt.id)}
+                className={`p-2 rounded-lg border text-left cursor-pointer ${
+                  homChoice === opt.id
+                    ? opt.ok
+                      ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d] font-bold'
+                      : 'bg-[#ffe4e6] border-[#be123c] text-[#be123c] font-bold'
+                    : 'bg-[#f8f4ea] border-[#e4dccb] text-stone-800'
+                }`}
+              >
+                <div><strong>{opt.id}:</strong> {opt.vec}</div>
+                {homChoice === opt.id && <div className="text-[10px] mt-0.5">{opt.note}</div>}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-stone-600 leading-relaxed">
+            <strong>Both A and C</strong> represent <MathTex tex="[6,3,2]^T" /> up to scale (<MathTex tex="\lambda=1" /> and <MathTex tex="\lambda=2" />):
+            dividing by the 3rd entry gives <MathTex tex="(6/2, 3/2) = (12/4, 6/4) = (3, 1.5)" />!
+          </p>
+        </div>
+
+        {/* Drill B: Vanishing Point ±45° in XZ Plane */}
+        <div className="paper-card rounded-2xl p-5 space-y-3">
+          <div className="text-xs font-bold text-[#b45309] uppercase">HW Drill: ±45° Vanishing Points (XZ Plane)</div>
+          <p className="text-xs text-stone-700 leading-relaxed">
+            In the horizontal <MathTex tex="XZ" /> plane (<MathTex tex="m=0" />), both <MathTex tex="+45^\circ" /> and{' '}
+            <MathTex tex="-45^\circ" /> directions (<MathTex tex="l/n = \pm 1" />) land on the horizon (<MathTex tex="v_\infty = c_y" />):
+          </p>
+          <div className="flex gap-1">
+            {(['plus', 'minus', 'both'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setVpAngleSign(mode)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  vpAngleSign === mode ? 'bg-[#fef3c7] border-[#b45309] text-[#92400e]' : 'bg-[#f8f4ea] border-[#e4dccb] text-stone-600'
+                }`}
+              >
+                {mode === 'plus' ? '+45°' : mode === 'minus' ? '−45°' : 'Both ±45°'}
+              </button>
+            ))}
+          </div>
+          <div className="rounded-xl paper-inset p-2.5 text-xs space-y-1">
+            {(vpAngleSign === 'plus' || vpAngleSign === 'both') && (
+              <div>
+                <strong className="text-[#15803d]">+45°</strong> <MathTex tex="d=(1,0,1)^T \implies u_\infty = c_x + f_x = 640,\; v_\infty = 240" />
+              </div>
+            )}
+            {(vpAngleSign === 'minus' || vpAngleSign === 'both') && (
+              <div>
+                <strong className="text-[#1d4ed8]">−45°</strong> <MathTex tex="d=(-1,0,1)^T \implies u_\infty = c_x - f_x = 0,\; v_\infty = 240" />
+              </div>
+            )}
+          </div>
+          <p className="text-[11px] text-stone-600">
+            For the <MathTex tex="640\times480" /> FOV camera (<MathTex tex="f_x=c_x=320" />), <MathTex tex="\pm 45^\circ" /> hits the exact right/left edges!
+          </p>
+        </div>
+
+        {/* Drill C: Weak-Perspective Depth Slider */}
+        <div className="paper-card rounded-2xl p-5 space-y-3">
+          <div className="text-xs font-bold text-[#1d4ed8] uppercase">HW Drill: Weak-Perspective Approximation</div>
+          <p className="text-xs text-stone-700 leading-relaxed">
+            When object depth variation <MathTex tex="\Delta Z \ll Z_0" />, replacing <MathTex tex="Z_0+\Delta Z" /> with constant{' '}
+            <MathTex tex="Z_0" /> approximates perspective as scaled orthographic:
+          </p>
+          <SliderControl label={<>Mean Depth <MathTex tex="Z_0" /></>} value={weakSceneZ0} min={2} max={25} step={1} unit=" m" accent="camera" onChange={setWeakSceneZ0} />
+          <SliderControl label={<>Depth Relief <MathTex tex="\Delta Z" /></>} value={weakDeltaZ} min={0.2} max={3} step={0.2} decimals={1} unit=" m" accent="world" onChange={setWeakDeltaZ} />
+          <div className="rounded-xl paper-inset p-2.5 font-mono text-[11px] space-y-0.5">
+            <div>Ratio ΔZ / Z₀ = <strong>{((weakDeltaZ / weakSceneZ0) * 100).toFixed(1)}%</strong></div>
+            <div className={weakDeltaZ / weakSceneZ0 <= 0.1 ? 'text-[#15803d] font-bold' : 'text-[#b45309] font-bold'}>
+              {weakDeltaZ / weakSceneZ0 <= 0.1 ? '✓ Valid weak-perspective (error ≤ 10%)' : '⚠ Strong perspective foreshortening!'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ExpandableDerivation title="Expand: Pure Rotation-Only Camera Transform Derivation (p_B ~ K_B R_BA K_A⁻¹ p_A)">
+        <p>
+          For a camera rotating about its optical center (<MathTex tex="t_{BA} = 0" />), back-projecting{' '}
+          <MathTex tex="p_A" /> at depth <MathTex tex="Z_A" /> yields <MathTex tex="P_B = R_{BA}(Z_A K_A^{-1} p_A)" />.
+          Projecting into Camera B gives <MathTex tex="\lambda_B p_B = Z_A (K_B R_{BA} K_A^{-1}) p_A" />, so the scalar depth{' '}
+          <MathTex tex="Z_A" /> cancels out completely in homogeneous coordinates!
+        </p>
+      </ExpandableDerivation>
+
+      {/* PART 2: Slide 80 Understanding Check Cards ("I can..." framing) */}
       <div className="space-y-3">
-        <h3 className="text-base font-bold text-stone-900">Slide 80 — Official Understanding Check</h3>
+        <h3 className="text-base font-bold text-stone-900">Slide 80 — “I can…” Exam Self-Check Cards</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {SLIDE80_QUESTIONS.map((q) => {
             const revealed = !!revealedIds[q.id];
@@ -274,7 +386,7 @@ export function ExamPractice() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs font-mono text-stone-500">Q{q.id}</span>
+                  <span className="text-xs font-mono text-stone-500">I can… #{q.id}</span>
                   <button
                     type="button"
                     onClick={() => setMasteredIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
@@ -285,7 +397,7 @@ export function ExamPractice() {
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {mastered ? 'Mastered' : 'Mark Mastered'}
+                    {mastered ? 'I can do this ✓' : 'Mark “I can…”'}
                   </button>
                 </div>
 

@@ -70,40 +70,50 @@ const OBSERVED_CORNERS: CornerPt[] = (() => {
 const LM_STEPS = [
   {
     step: 1,
+    title: 'Initial estimate',
+    short: 'Start from DLT / Zhang (k₁ = 0)',
+    detail:
+      'Begin with a reasonable initial guess θ₀ from linear DLT/Zhang (in calibration: K, {R_i, t_i}, k₁=0; in pose-only refinement: fixed K, initial R, t from PnP).',
+    color: NOTE_COLORS.image,
+    bg: '#f3e8ff',
+    border: '#d8b4fe',
+  },
+  {
+    step: 2,
     title: 'Project target points',
     short: 'Compute predicted pixels p̂_ij',
     detail:
-      'Project every known 3D checkerboard corner P_j into photo i using the current parameter estimates (K, R_i, t_i, k_1).',
+      'Project every known 3D point P_j into photo i using the current parameter estimates to get moving open-circle predictions p̂_ij.',
     color: NOTE_COLORS.world,
     bg: '#dcfce7',
     border: '#86efac',
   },
   {
-    step: 2,
-    title: 'Measure residuals',
+    step: 3,
+    title: 'Compute residuals',
     short: 'r_ij = p_ij − p̂_ij,  cost = Σ ‖r_ij‖²',
     detail:
-      'Compare each fixed observed corner p_ij against its moving prediction p̂_ij. Square and sum every residual length to evaluate the pixel-space objective.',
+      'Measure the orange residual vector from prediction p̂_ij to fixed observation p_ij, then sum squared lengths Σ e_ij² (in px²).',
     color: NOTE_COLORS.translation,
     bg: '#ffedd5',
     border: '#fdba74',
   },
   {
-    step: 3,
-    title: 'Compute Jacobian & damped step',
+    step: 4,
+    title: 'Trial update (damped)',
     short: 'Solve (JᵀJ + μI) Δθ = Jᵀr',
     detail:
-      'Use the Jacobian J (how pixels move when K, R_i, t_i, k_1 change) blended with damping μ: small μ ≈ fast Gauss–Newton jump; large μ ≈ safe gradient-descent step.',
+      'Use the Jacobian J and damping μ to propose θ_trial = θ + Δθ. Stronger damping μ makes the trial step smaller and more conservative (closer to gradient descent).',
     color: NOTE_COLORS.intrinsics,
     bg: '#fef3c7',
     border: '#fcd34d',
   },
   {
-    step: 4,
-    title: 'Accept or reject & tune damping',
-    short: 'Better cost → accept & μ↓  |  Worse → reject & μ↑',
+    step: 5,
+    title: 'Recompute cost (Accept or Reject)',
+    short: 'Lower cost → accept & μ↓ | Higher → reject & μ↑',
     detail:
-      'Re-evaluate Σ e² at θ + Δθ. If the fit improves, accept the update and lower damping μ. If the fit gets worse, discard the step, raise μ, and try a more cautious move.',
+      'Re-project and recompute Σ e² at θ_trial. If cost drops (e.g. 420 → 185 px²), accept and reduce μ. If cost rises (e.g. 420 → 510 px²), reject and raise μ for a safer step.',
     color: NOTE_COLORS.camera,
     bg: '#dbeafe',
     border: '#93c5fd',
@@ -156,7 +166,7 @@ export function ReprojectionLab() {
   const [selectedCornerIdx, setSelectedCornerIdx] = useState<number>(15); // bottom-right corner ("D"-like edge corner)
 
   // --- Tab 3: LM Iteration Loop & Damping Visualizer State ---
-  const [lmCycleStep, setLmCycleStep] = useState<1 | 2 | 3 | 4>(1);
+  const [lmCycleStep, setLmCycleStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [lmCyclePlaying, setLmCyclePlaying] = useState(false);
   const [dampingLog, setDampingLog] = useState(0.45); // 0 = small damping (Gauss-Newton), 1 = large damping (Gradient Descent)
   const [trialOutcome, setTrialOutcome] = useState<'improved' | 'worsened'>('improved');
@@ -289,15 +299,15 @@ export function ReprojectionLab() {
     setAutoPlaying(true);
   };
 
-  // LM 4-step theory cycle animation
+  // LM 5-step theory cycle animation
   useEffect(() => {
     if (!lmCyclePlaying || activeTab !== 'lm_theory') {
       if (lmCyclePlaying && activeTab !== 'lm_theory') setLmCyclePlaying(false);
       return;
     }
     const timer = window.setInterval(() => {
-      setLmCycleStep((s) => ((s % 4) + 1) as 1 | 2 | 3 | 4);
-    }, 1600);
+      setLmCycleStep((s) => ((s % 5) + 1) as 1 | 2 | 3 | 4 | 5);
+    }, 1500);
     return () => window.clearInterval(timer);
   }, [lmCyclePlaying, activeTab]);
 
@@ -1372,12 +1382,18 @@ export function ReprojectionLab() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-2.5 pr-3 font-bold text-[#c2410c] align-top">Parameters to refine</td>
-                      <td className="py-2.5 leading-relaxed">
-                        <strong>One shared</strong> <MathTex tex="\textcolor{#b45309}{K}" />, <strong>one</strong>{' '}
-                        <MathTex tex="(\textcolor{#1d4ed8}{R_i}, \textcolor{#c2410c}{t_i})" /> <strong>per photo</strong>,
-                        and shared lens distortion coefficients if included (in the lecture example: radial{' '}
-                        <MathTex tex="k_1" />).
+                      <td className="py-2.5 pr-3 font-bold text-[#c2410c] align-top">Variables that can move</td>
+                      <td className="py-2.5 leading-relaxed space-y-1">
+                        <div>
+                          • <strong>In Calibration:</strong> one shared <MathTex tex="\textcolor{#b45309}{K}" />, one{' '}
+                          <MathTex tex="(\textcolor{#1d4ed8}{R_i}, \textcolor{#c2410c}{t_i})" /> per photo, and shared
+                          distortion (<MathTex tex="k_1" />).
+                        </div>
+                        <div>
+                          • <strong>In Pose-Only Refinement (Localization):</strong> <MathTex tex="\textcolor{#b45309}{K}" />{' '}
+                          (and distortion) stay <strong>fixed</strong> — only the new camera pose{' '}
+                          <MathTex tex="(\textcolor{#1d4ed8}{R}, \textcolor{#c2410c}{t})" /> moves!
+                        </div>
                       </td>
                     </tr>
                     <tr>
@@ -1445,7 +1461,7 @@ export function ReprojectionLab() {
                       type="button"
                       onClick={() => {
                         setLmCyclePlaying(false);
-                        setLmCycleStep(item.step as 1 | 2 | 3 | 4);
+                        setLmCycleStep(item.step as 1 | 2 | 3 | 4 | 5);
                       }}
                       className={`w-full text-left rounded-xl border p-3.5 transition cursor-pointer ${
                         active ? 'shadow-sm ring-2' : 'bg-[#faf6ec] border-[#e4dccb] opacity-80 hover:opacity-100'
@@ -1476,36 +1492,36 @@ export function ReprojectionLab() {
                 })}
               </div>
 
-              {/* Interactive Step 4 Decision Simulator */}
+              {/* Interactive Step 5 Decision Simulator (Accepted vs Rejected Trial) */}
               <div className="rounded-xl paper-inset p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-stone-800">Step 4 Decision Rule (Try Both Outcomes):</span>
+                  <span className="text-xs font-bold text-stone-800">Step 5 Recompute Cost (Try Accepted vs Rejected Trial):</span>
                   <div className="inline-flex p-0.5 rounded-lg bg-[#eae2d0] border border-[#dcd2bc]">
                     <button
                       type="button"
                       onClick={() => {
                         setTrialOutcome('improved');
-                        setLmCycleStep(4);
+                        setLmCycleStep(5);
                         setDampingLog(0.18);
                       }}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
                         trialOutcome === 'improved' ? 'bg-[#dcfce7] text-[#15803d]' : 'text-stone-600'
                       }`}
                     >
-                      Fit Improved ✓
+                      Accepted (420 → 185 px² ✓)
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setTrialOutcome('worsened');
-                        setLmCycleStep(4);
+                        setLmCycleStep(5);
                         setDampingLog(0.86);
                       }}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
                         trialOutcome === 'worsened' ? 'bg-[#fff1f2] text-[#be123c]' : 'text-stone-600'
                       }`}
                     >
-                      Fit Got Worse ✗
+                      Rejected (420 → 510 px² ✗)
                     </button>
                   </div>
                 </div>

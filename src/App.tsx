@@ -17,8 +17,10 @@ import {
   ExternalLink,
   NotebookPen,
   Sparkles,
+  Map,
 } from 'lucide-react';
 import { SemanticColorLegend } from './components/NotebookPrimitives';
+import { Week1Overview } from './modules/Week1Overview';
 import { ExtrinsicsLab } from './modules/ExtrinsicsLab';
 import { OpticsLab } from './modules/OpticsLab';
 import { IntrinsicsLab } from './modules/IntrinsicsLab';
@@ -34,9 +36,10 @@ import { OmnidirectionalLab } from './modules/lec3/OmnidirectionalLab';
 import { Lec3FormulaAndQuiz, Lec3ModuleId } from './modules/lec3/Lec3FormulaAndQuiz';
 import { VggtLab } from './modules/bonus/VggtLab';
 
-type LectureId = 'lec2' | 'lec3' | 'bonus';
+type LectureId = 'lec1' | 'lec2' | 'lec3' | 'bonus';
+type Lec1ModuleId = 'lec1_overview';
 type BonusModuleId = 'bonus_vggt';
-type AnyModuleId = ModuleId | Lec3ModuleId | BonusModuleId;
+type AnyModuleId = Lec1ModuleId | ModuleId | Lec3ModuleId | BonusModuleId;
 
 interface NavItem {
   id: AnyModuleId;
@@ -65,11 +68,21 @@ const LEC3_ITEMS: NavItem[] = [
   { id: 'l3_summary', label: 'Formulas & Slide 89', slides: 'Cheat Sheet + Quiz', icon: BookOpen, accent: 'text-[#b45309]' },
 ];
 
+const LEC1_ITEMS: NavItem[] = [
+  { id: 'lec1_overview', label: 'Course Roadmap (Wk 1–3)', slides: 'Formation → Calib → PnP', icon: Map, accent: 'text-[#b45309]' },
+];
+
 const BONUS_ITEMS: NavItem[] = [
-  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Alternating-Attention • 3D', icon: Sparkles, accent: 'text-[#7e22ce]' },
+  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Outside Wk 1–3 Study Path', icon: Sparkles, accent: 'text-[#7e22ce]' },
 ];
 
 const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: string; defaultMod: AnyModuleId }> = {
+  lec1: {
+    title: 'Week 1 — Introduction & Roadmap',
+    pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/01_introduction.pdf',
+    pdfLabel: 'Slides PDF',
+    defaultMod: 'lec1_overview',
+  },
   lec2: {
     title: 'Week 2 — Image Formation',
     pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/02_image_formation.pdf',
@@ -83,7 +96,7 @@ const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: st
     defaultMod: 'l3_dlt',
   },
   bonus: {
-    title: 'Bonus — Modern 3D Vision (VGGT)',
+    title: 'Optional Bonus — Modern 3D Vision (VGGT)',
     pdf: 'https://arxiv.org/abs/2503.11651',
     pdfLabel: 'arXiv Paper',
     defaultMod: 'bonus_vggt',
@@ -108,7 +121,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navItems = lecture === 'lec2' ? LEC2_ITEMS : lecture === 'lec3' ? LEC3_ITEMS : BONUS_ITEMS;
+  const navItems =
+    lecture === 'lec1'
+      ? LEC1_ITEMS
+      : lecture === 'lec2'
+        ? LEC2_ITEMS
+        : lecture === 'lec3'
+          ? LEC3_ITEMS
+          : BONUS_ITEMS;
   const meta = LECTURE_META[lecture];
 
   return (
@@ -137,7 +157,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            {lecture !== 'bonus' && (
+            {(lecture === 'lec2' || lecture === 'lec3') && (
               <button
                 type="button"
                 onClick={() => selectModule(lecture === 'lec2' ? 'formulas' : 'l3_summary')}
@@ -170,12 +190,23 @@ export default function App() {
             mobileMenuOpen ? 'fixed inset-y-16 left-0 z-30 block shadow-xl' : 'hidden'
           } lg:block lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] w-64 shrink-0 border-r border-[#e2d9c5] bg-[#f5f0e4] overflow-y-auto p-4 space-y-5`}
         >
-          {/* Week Tabs like physical notebook dividers */}
+          {/* Week Tabs like physical notebook dividers (Core Scope: Weeks 1-3) */}
           <div className="space-y-1.5">
             <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              Notebook Section
+              Study Path (Weeks 1–3)
             </div>
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
+              <button
+                type="button"
+                onClick={() => switchLecture('lec1')}
+                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  lecture === 'lec1'
+                    ? 'bg-[#fffefb] text-stone-900 shadow-sm border border-[#dcd2bc]'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Wk 1
+              </button>
               <button
                 type="button"
                 onClick={() => switchLecture('lec2')}
@@ -198,27 +229,18 @@ export default function App() {
               >
                 Wk 3
               </button>
-              <button
-                type="button"
-                onClick={() => switchLecture('bonus')}
-                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  lecture === 'bonus'
-                    ? 'bg-[#f3e8ff] text-[#7e22ce] shadow-sm border border-[#d8b4fe]'
-                    : 'text-stone-600 hover:text-[#7e22ce]'
-                }`}
-              >
-                VGGT
-              </button>
             </div>
           </div>
 
           <div>
             <div className="px-2 mb-2 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              {lecture === 'lec2'
-                ? '02 — Image Formation'
-                : lecture === 'lec3'
-                  ? '03 — Camera Calibration'
-                  : 'Bonus — Modern 3D Vision'}
+              {lecture === 'lec1'
+                ? '01 — Orientation'
+                : lecture === 'lec2'
+                  ? '02 — Image Formation'
+                  : lecture === 'lec3'
+                    ? '03 — Camera Calibration'
+                    : 'Optional Bonus'}
             </div>
             <nav className="space-y-1">
               {navItems.map((item) => {
@@ -245,6 +267,28 @@ export default function App() {
               })}
             </nav>
           </div>
+
+          {/* Optional Bonus Outside Wk 1-3 Study Path */}
+          <div className="pt-4 border-t border-[#e2d9c5] space-y-1.5">
+            <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+              Outside Wk 1–3 Path
+            </div>
+            <button
+              type="button"
+              onClick={() => switchLecture('bonus')}
+              className={`w-full text-left px-3 py-2 rounded-xl border transition flex items-center gap-2 cursor-pointer ${
+                lecture === 'bonus'
+                  ? 'bg-[#f3e8ff] border-[#d8b4fe] text-[#7e22ce] shadow-sm'
+                  : 'bg-[#faf6ec] border-[#e2d9c5] text-stone-600 hover:bg-[#fffefb] hover:text-[#7e22ce]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold truncate">Bonus: VGGT (CVPR ’25)</div>
+                <div className="text-[10px] text-stone-500 truncate">Feed-forward 3D Transformer</div>
+              </div>
+            </button>
+          </div>
         </aside>
 
         {/* Dot-Grid Paper Page Workspace */}
@@ -254,6 +298,16 @@ export default function App() {
             <div className="rounded-xl bg-[#fffefb]/90 border border-[#e5decb] px-3.5 py-2">
               <SemanticColorLegend />
             </div>
+
+            {/* Week 1 Orientation */}
+            {active === 'lec1_overview' && (
+              <Week1Overview
+                onJump={(lec, modId) => {
+                  setLecture(lec);
+                  selectModule(modId as AnyModuleId);
+                }}
+              />
+            )}
 
             {/* Lecture 02 Modules */}
             {active === 'extrinsics' && <ExtrinsicsLab />}

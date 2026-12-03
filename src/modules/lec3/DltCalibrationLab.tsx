@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { MathTex } from '../../components/MathTex';
 import { SliderControl } from '../../components/SliderControl';
-import { NOTE_COLORS, WorkedExampleBox } from '../../components/NotebookPrimitives';
+import { ExpandableDerivation, NOTE_COLORS, WorkedExampleBox } from '../../components/NotebookPrimitives';
 import {
   OrbitCamera,
   Vec3,
@@ -72,29 +72,59 @@ function projectTsaiCamera(pt: Vec3): { u: number; v: number } {
   return { u: TRUE_U0 + (TRUE_ALPHA * xc) / zc, v: TRUE_V0 + (TRUE_ALPHA * yc) / zc };
 }
 
-const TSAI_PRESETS: { id: string; label: string; good: boolean; points: Vec3[] }[] = [
+const TSAI_PRESETS: { id: string; label: string; good: boolean; note: string; points: Vec3[] }[] = [
   {
     id: 'good6',
     label: '6 Non-Coplanar pts (Rank 11 ✓)',
     good: true,
+    note: '6 well-distributed 3D points span all 11 independent constraints → unique M up to scale → RQ recovers K & R!',
     points: [
       [0, 0.4, 0.4], [0, 1.6, 0.5], [0, 1.1, 1.7],
       [0.5, 0, 1.6], [1.6, 0, 0.4], [1.7, 0, 1.5],
     ],
   },
   {
+    id: 'five_plus_one',
+    label: '5 Coplanar + 1 Off-Plane (12 eqs, Rank ≤ 10 ✗)',
+    good: false,
+    note: '5 coplanar points constrain a plane homography with rank at most 8; 1 off-plane point adds at most 2 independent equations → rank at most 10 (< 11 needed)!',
+    points: [
+      [0, 0.3, 0.4], [0, 1.0, 0.4], [0, 1.7, 0.4],
+      [0, 0.3, 1.6], [0, 1.7, 1.6], [1.4, 0.8, 1.1],
+    ],
+  },
+  {
     id: 'flat',
     label: '6 Flat pts on X=0 (12 eqs, Rank 8 ✗)',
     good: false,
+    note: 'All 6 points lie on X_W = 0 → columns for m₁₁, m₂₁, m₃₁ are identically zero → rank collapses to 8!',
     points: [
       [0, 0.3, 0.4], [0, 1.0, 0.4], [0, 1.7, 0.4],
       [0, 0.3, 1.6], [0, 1.0, 1.6], [0, 1.7, 1.6],
     ],
   },
   {
+    id: 'one_pt',
+    label: '1 Point (2 eqs, Rank 2 ✗)',
+    good: false,
+    note: '1 correspondence gives only 2 equations for 11 independent unknowns → 9-dimensional family of matrices M!',
+    points: [[0.8, 0.6, 1.2]],
+  },
+  {
+    id: 'two_pts',
+    label: '2 Points (4 eqs, Rank 4 ✗)',
+    good: false,
+    note: '2 correspondences give only 4 equations for 11 independent unknowns → infinitely many matrices M!',
+    points: [
+      [0.8, 0.6, 1.2],
+      [1.4, 0.2, 0.6],
+    ],
+  },
+  {
     id: 'few4',
     label: '4 Non-Coplanar pts (8 eqs, Rank 8 ✗)',
     good: false,
+    note: 'Only 8 equations for 11 unknowns → underdetermined (need ≥ 6 suitably arranged 3D points).',
     points: [
       [0, 0.4, 0.4], [0, 1.6, 1.6], [0.5, 0, 1.5], [1.6, 0, 0.4],
     ],
@@ -105,18 +135,23 @@ const COL_HEADERS = ['m₁₁', 'm₁₂', 'm₁₃', 'm₁₄', 'm₂₁', 'm�
 
 export function DltCalibrationLab() {
   const [mainTab, setMainTab] = useState<MainTab>('tsai');
+  const [knownChoice, setKnownChoice] = useState<'calib_3d' | 'calib_2d' | 'localize'>('calib_3d');
 
   // --- Tsai Tab State ---
   const [activeRow, setActiveRow] = useState<ActiveRow>('c');
   const [tsaiPlaying, setTsaiPlaying] = useState(false);
+  const [showSecondPt, setShowSecondPt] = useState(false);
   const [points3D, setPoints3D] = useState<Vec3[]>(TSAI_PRESETS[0].points);
+  const [activePresetId, setActivePresetId] = useState<string>('good6');
   const [selPtIdx, setSelPtIdx] = useState(0);
 
   // --- Zhang Part 1 State (A–D, H1, H2, H3 -> K) ---
   const [selectedCorner, setSelectedCorner] = useState<CornerId>('A');
+  const [zhangViewCompare, setZhangViewCompare] = useState<'H1' | 'H2'>('H1');
   const [h1TermHL, setH1TermHL] = useState<'scale' | 'origin'>('scale');
-  const [h2TestX, setH2TestX] = useState(1.0);
-  const [h2TestY, setH2TestY] = useState(1.0);
+  const [h2TestX, setH2TestX] = useState(0.5);
+  const [h2TestY, setH2TestY] = useState(0.5);
+  const [activeZhangEq, setActiveZhangEq] = useState<'cy' | 'cx' | 'f'>('cy');
 
   // --- Zhang Part 2 State (H2 -> K^-1 H2 -> *5 -> R2, t2 + animated r1 x r2) ---
   const [scaleApplied, setScaleApplied] = useState(true);
@@ -332,6 +367,99 @@ export function DltCalibrationLab() {
         </p>
       </div>
 
+      {/* Knowns & Unknowns Selector (Calibration vs Localization) + Tsai vs Zhang Comparison */}
+      <div className="paper-card rounded-2xl p-5 space-y-4">
+        <div className="space-y-1">
+          <div className="text-xs font-bold text-[#1d4ed8] uppercase tracking-wider">
+            Start Here — Knowns &amp; Unknowns Selector
+          </div>
+          <p className="text-xs text-stone-700">
+            Before picking a method, identify <strong>what is given</strong> and <strong>what you are solving for</strong>:
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setKnownChoice('calib_3d');
+              setMainTab('tsai');
+            }}
+            className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+              knownChoice === 'calib_3d'
+                ? 'bg-[#dcfce7] border-[#15803d] ring-2 ring-[#15803d]/15'
+                : 'bg-[#f8f4ea] border-[#e2d9c5] hover:bg-[#fffefb]'
+            }`}
+          >
+            <div className="font-bold text-[#15803d]">Calibration · 3D Target</div>
+            <div className="text-stone-700 mt-0.5">
+              <strong>Given:</strong> Known non-coplanar 3D points + pixels.
+              <br />
+              <strong>Solve:</strong> Unknown <MathTex tex="\textcolor{#b45309}{K}" /> (+ pose <MathTex tex="R,t" />).
+            </div>
+            <div className="text-[11px] font-bold text-stone-900 mt-1">→ Use Tsai / 3D DLT (1 photo possible)</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setKnownChoice('calib_2d');
+              setMainTab('zhang_k');
+            }}
+            className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+              knownChoice === 'calib_2d'
+                ? 'bg-[#fef3c7] border-[#b45309] ring-2 ring-[#b45309]/15'
+                : 'bg-[#f8f4ea] border-[#e2d9c5] hover:bg-[#fffefb]'
+            }`}
+          >
+            <div className="font-bold text-[#92400e]">Calibration · Planar Board</div>
+            <div className="text-stone-700 mt-0.5">
+              <strong>Given:</strong> Known planar coords (<MathTex tex="Z_W=0" />) across varied orientations + pixels.
+              <br />
+              <strong>Solve:</strong> Shared <MathTex tex="\textcolor{#b45309}{K}" /> + per-image pose <MathTex tex="(R_i, t_i)" />.
+            </div>
+            <div className="text-[11px] font-bold text-stone-900 mt-1">→ Use Zhang Planar Calibration</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setKnownChoice('localize')}
+            className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+              knownChoice === 'localize'
+                ? 'bg-[#dbeafe] border-[#1d4ed8] ring-2 ring-[#1d4ed8]/15'
+                : 'bg-[#f8f4ea] border-[#e2d9c5] hover:bg-[#fffefb]'
+            }`}
+          >
+            <div className="font-bold text-[#1d4ed8]">Localization · Known K</div>
+            <div className="text-stone-700 mt-0.5">
+              <strong>Given:</strong> Calibrated <MathTex tex="\textcolor{#b45309}{K}" />, known 3D points + observed pixels.
+              <br />
+              <strong>Solve:</strong> New camera pose <MathTex tex="(\textcolor{#1d4ed8}{R}, \textcolor{#c2410c}{t})" />.
+            </div>
+            <div className="text-[11px] font-bold text-stone-900 mt-1">→ Use PnP / P3P / EPnP (next tab!)</div>
+          </button>
+        </div>
+
+        {/* Side-by-side Tsai vs Zhang comparison */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1 border-t border-[#e5decb]">
+          <div className="rounded-xl bg-[#faf6ec] border border-[#e5decb] p-3 space-y-1">
+            <div className="font-bold text-[#15803d]">Tsai / Full 3D DLT</div>
+            <p className="text-stone-700 leading-relaxed">
+              Uses known, well-distributed 3D points in a non-degenerate (non-coplanar) configuration and can work from{' '}
+              <strong>one image</strong>. Hard to machine an accurate 3D rig.
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#faf6ec] border border-[#e5decb] p-3 space-y-1">
+            <div className="font-bold text-[#b45309]">Zhang Planar Calibration</div>
+            <p className="text-stone-700 leading-relaxed">
+              Uses known planar coordinates and <strong>multiple varied board orientations</strong> with shared intrinsics.
+              Checkerboards make corners easy to detect, though any planar pattern with reliably matched known points works.{' '}
+              <strong className="text-[#be123c]">Caution:</strong> repeated front-facing views give weak constraints (no new tilt → cannot recover <MathTex tex="c_x, c_y, f" />!).
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Clean 3-Tab Switcher matching Goodnotes Pages 41, 42, 43! */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button
@@ -391,6 +519,35 @@ export function DltCalibrationLab() {
          ===================================================================== */}
       {mainTab === 'tsai' && (
         <div className="space-y-6">
+          {/* Matrix Sizes Strip: T_CW (4x4), [R|t] (3x4), M = K[R|t] (3x4) */}
+          <div className="paper-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="text-xs font-bold text-stone-800 uppercase tracking-wider">
+              Matrix Sizes Side-by-Side &amp; Per-Point Scale λᵢ
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-center text-xs">
+              <div className="rounded-xl paper-inset p-2.5">
+                <div className="font-bold text-stone-700">Rigid Pose <MathTex tex="T_{CW}" /></div>
+                <div className="font-mono text-sm font-extrabold text-[#1d4ed8]">4 × 4</div>
+                <div className="text-[10.5px] text-stone-500">Includes [0, 0, 0, 1] row</div>
+              </div>
+              <div className="rounded-xl paper-inset p-2.5">
+                <div className="font-bold text-stone-700">Extrinsics <MathTex tex="[R \mid t]" /></div>
+                <div className="font-mono text-sm font-extrabold text-[#c2410c]">3 × 4</div>
+                <div className="text-[10.5px] text-stone-500">Top 3 rows of T_CW</div>
+              </div>
+              <div className="rounded-xl paper-inset p-2.5">
+                <div className="font-bold text-stone-700">Projection <MathTex tex="M = K[R \mid t]" /></div>
+                <div className="font-mono text-sm font-extrabold text-[#b45309]">3 × 4</div>
+                <div className="text-[10.5px] text-stone-500">12 entries → 11 DoF</div>
+              </div>
+              <div className="rounded-xl bg-[#fef3c7]/60 border border-[#fcd34d] p-2.5">
+                <div className="font-bold text-[#92400e]">Homogeneous Equation</div>
+                <MathTex tex="M P_i^h = \lambda_i [u_i, v_i, 1]^T" />
+                <div className="text-[10.5px] text-[#92400e]">λᵢ varies by point i!</div>
+              </div>
+            </div>
+          </div>
+
           {/* Worked Example: (2,1,3) -> (4,2) Fixing Missing Lambda + Highlighting Row c! */}
           <div className="paper-card rounded-2xl p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -545,6 +702,36 @@ export function DltCalibrationLab() {
                   Notice how the highlighted amber <strong>Row 3 (<MathTex tex="c" />)</strong> shows up in BOTH rows of{' '}
                   <MathTex tex="Q" /> — multiplied by <MathTex tex="-u = -4" /> in row 1 and <MathTex tex="-v = -2" /> in row 2!
                 </p>
+
+                {/* Append a 2nd Point Using the SAME Unknown Matrix M */}
+                <div className="pt-2 border-t border-[#e5decb] space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSecondPt((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] text-xs font-bold cursor-pointer"
+                  >
+                    {showSecondPt
+                      ? 'Hide 2nd Point Rows'
+                      : '+ Append 2nd Point (1, 4, 2, 1)ᵀ ↦ (3, 7) (Same Unknown M!)'}
+                  </button>
+                  {showSecondPt && (
+                    <div className="rounded-lg bg-[#eef8f0] border border-[#86efac] p-2.5 font-mono text-[11px] space-y-1 text-stone-800">
+                      <div className="font-sans font-bold text-[#15803d]">
+                        2 New Rows Appended to Q (same 12 unknowns m₁₁…m₃₄, its own depth scale λ₂!):
+                      </div>
+                      <div>• Row 3: (aᵀ − 3cᵀ)[1, 4, 2, 1]ᵀ = 0</div>
+                      <div>• Row 4: (bᵀ − 7cᵀ)[1, 4, 2, 1]ᵀ = 0</div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Clarify Extra Assumptions Behind 4 = u0 + 2f/3, 2 = v0 + f/3 */}
+                <div className="rounded-lg bg-[#f8f4ea] border border-[#e5decb] p-2.5 text-[11px] text-stone-600 leading-relaxed">
+                  <strong>Note on <MathTex tex="4 = u_0 + \frac{2f}{3},\; 2 = v_0 + \frac{f}{3}" /> (Goodnotes top):</strong>{' '}
+                  Writing pixel coords directly from <MathTex tex="(2,1,3)" /> like that adds extra assumptions of{' '}
+                  <strong>aligned frames (<MathTex tex="R=I, t=0" />)</strong> and a{' '}
+                  <strong>shared focal length (<MathTex tex="f_x = f_y = f" />)</strong>. Full 3D DLT drops those assumptions!
+                </div>
               </div>
             </div>
           </div>
@@ -557,7 +744,8 @@ export function DltCalibrationLab() {
                   Why Equation Count (<MathTex tex="2n" />) ≠ Independent Constraints (Rank)
                 </h3>
                 <p className="text-xs text-stone-600">
-                  Switch between 6 non-coplanar points vs 6 flat coplanar points (or move/add points!) and watch real SVD &amp; RQ solve <MathTex tex="\textcolor{#b45309}{K}" /> live.
+                  <strong>12 entries in M, 1 arbitrary overall scale → 11 independent constraints needed.</strong> Six
+                  matches supply 12 equations, but degenerate geometry (like 5 coplanar + 1 off-plane!) makes rows dependent!
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -565,8 +753,14 @@ export function DltCalibrationLab() {
                   <button
                     key={pr.id}
                     type="button"
-                    onClick={() => { setPoints3D(pr.points); setSelPtIdx(0); }}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                    onClick={() => {
+                      setPoints3D(pr.points);
+                      setActivePresetId(pr.id);
+                      setSelPtIdx(0);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                      activePresetId === pr.id ? 'ring-2 ring-stone-700/25 shadow-xs ' : ''
+                    }${
                       pr.good
                         ? 'bg-[#dcfce7] border-[#86efac] text-[#15803d]'
                         : 'bg-[#ffe4e6] border-[#fda4af] text-[#be123c]'
@@ -577,6 +771,23 @@ export function DltCalibrationLab() {
                 ))}
               </div>
             </div>
+
+            {/* Active Preset Explanation */}
+            {(() => {
+              const curPr = TSAI_PRESETS.find((p) => p.id === activePresetId);
+              if (!curPr) return null;
+              return (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                    curPr.good
+                      ? 'bg-[#eef8f0] border-[#86efac] text-[#15803d]'
+                      : 'bg-[#fff1f2] border-[#fda4af] text-[#9f1239]'
+                  }`}
+                >
+                  <strong>{curPr.label}:</strong> {curPr.note}
+                </div>
+              );
+            })()}
 
             {/* Quick Point Controls + Live Rank/K Readout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
@@ -702,6 +913,25 @@ export function DltCalibrationLab() {
                 </tbody>
               </table>
             </div>
+
+            {/* End of Tsai Pipeline: SVD -> RQ -> t + Moving Camera vs Fixed Camera Note */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 text-xs">
+              <div className="rounded-xl bg-[#eff6ff] border border-[#bfdbfe] p-3.5 space-y-1.5">
+                <div className="font-bold text-[#1d4ed8]">End of Tsai Pipeline: From M to (K, R, t)</div>
+                <ol className="list-decimal pl-4 space-y-1 text-stone-700 leading-relaxed">
+                  <li>Solve <MathTex tex="Q m = 0" /> via <strong>SVD</strong> (last column of <MathTex tex="V" />) for <MathTex tex="M" /> up to overall scale.</li>
+                  <li>Run <strong>RQ factorization</strong> on the left <MathTex tex="3\times 3" /> block <MathTex tex="M_{1:3} = KR" /> with consistent signs (positive diagonal of <MathTex tex="K" />, <MathTex tex="\det R = +1" />) and normalize <MathTex tex="K_{33} = 1" />.</li>
+                  <li>Recover translation from the consistently scaled 4th column: <MathTex tex="\textcolor{#c2410c}{t} = \textcolor{#b45309}{K^{-1}} m_4" />.</li>
+                </ol>
+              </div>
+              <div className="rounded-xl bg-[#fff7ed] border border-[#fdba74] p-3.5 space-y-1.5">
+                <div className="font-bold text-[#9a3412]">Why Can&apos;t You Stack Photos With a Moving Camera Into One M?</div>
+                <p className="text-stone-700 leading-relaxed">
+                  Moving the camera or target changes <MathTex tex="R, t" />, which generally changes <MathTex tex="M = K[R\mid t]" /> between images!
+                  A <strong>fixed camera</strong> observing a target moved through <strong>known poses in a shared world frame</strong> is a different setup — there, the known world points all project through one fixed <MathTex tex="M" />.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -713,15 +943,37 @@ export function DltCalibrationLab() {
         <div className="space-y-6">
           {/* 1. Corner Matches A–D Visual (Board + Photo 1 + Table — all linked!) */}
           <div className="paper-card rounded-2xl p-5 sm:p-6 space-y-5">
-            <div>
-              <h3 className="text-lg font-bold text-stone-900">
-                1. Front-Facing Photo 1 (<MathTex tex="H_1" />): Corner Matches A–D (Goodnotes p. 42)
-              </h3>
-              <p className="text-xs text-stone-600 mt-0.5">
-                Click any corner <strong>A, B, C, or D</strong> to highlight it simultaneously on the{' '}
-                <span className="font-bold text-[#15803d]">■ Board (X, Y)</span>, in{' '}
-                <span className="font-bold text-[#7e22ce]">● Photo 1 (u, v px)</span>, and in the table!
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-stone-900">
+                  1. Front-Facing Photo 1 (<MathTex tex="H_1" />) vs. Tilted Photo 2 (<MathTex tex="H_2" />)
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  Click any corner <strong>A, B, C, or D</strong> to highlight it across the{' '}
+                  <span className="font-bold text-[#15803d]">■ Board (X, Y)</span>,{' '}
+                  <span className="font-bold text-[#7e22ce]">● Photo (u, v px)</span>, and table — or toggle Front-Facing vs Tilted!
+                </p>
+              </div>
+              <div className="inline-flex p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
+                <button
+                  type="button"
+                  onClick={() => setZhangViewCompare('H1')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    zhangViewCompare === 'H1' ? 'bg-[#fffefb] text-[#15803d] shadow-xs' : 'text-stone-600'
+                  }`}
+                >
+                  Front-Facing H₁ (0.5,0.5 → 120,100)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZhangViewCompare('H2')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    zhangViewCompare === 'H2' ? 'bg-[#fffefb] text-[#c2410c] shadow-xs' : 'text-stone-600'
+                  }`}
+                >
+                  Tilted H₂ (0.5,0.5 → 115.09,98.87)
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
@@ -748,31 +1000,56 @@ export function DltCalibrationLab() {
                 </svg>
               </div>
 
-              {/* Photo 1 Pixel Coordinates SVG (Purple) */}
+              {/* Photo 1 / Photo 2 Pixel Coordinates SVG (Purple) */}
               <div className="lg:col-span-4 rounded-xl paper-inset p-3 text-center space-y-1.5">
-                <div className="text-xs font-bold text-[#7e22ce]">● Photo 1 in Pixels (u, v px)</div>
-                <svg viewBox="0 0 220 165" className="w-full h-auto rounded-lg bg-[#fffefb] border border-[#e5decb]">
-                  {/* Pixel origin (0,0) */}
+                <div className="text-xs font-bold text-[#7e22ce]">
+                  ● {zhangViewCompare === 'H1' ? 'Photo 1 (H₁ Front-Facing) in Pixels' : 'Photo 2 (H₂ Tilted) in Pixels'}
+                </div>
+                <svg viewBox="0 0 220 165" style={{ backgroundColor: '#fffefb' }} className="w-full h-auto rounded-lg border border-[#e5decb]">
+                  <rect x={0} y={0} width={220} height={165} fill="#fffefb" />
                   <circle cx={15} cy={15} r={3} fill="#64748b" />
                   <text x={22} y={18} fill="#64748b" fontSize={9.5} fontFamily="JetBrains Mono">(0,0) u→</text>
-                  {/* Board projected at u∈[100,140], v∈[80,120] */}
-                  <rect x={85} y={55} width={80} height={80} fill="#faf5ff" stroke={NOTE_COLORS.image} strokeWidth={2} />
-                  {CORNERS_AD.map((c) => {
-                    const sx = 85 + ((c.photo1[0] - 100) / 40) * 80;
-                    const sy = 55 + ((c.photo1[1] - 80) / 40) * 80;
-                    const active = selectedCorner === c.id;
+                  {(() => {
+                    const projectCorner = (X: number, Y: number): [number, number] => {
+                      if (zhangViewCompare === 'H1') return [100 + 40 * X, 80 + 40 * Y];
+                      const p = evalH2(X, Y);
+                      return [p.u, p.v];
+                    };
+                    const toSvg = (u: number, v: number): [number, number] => [
+                      85 + ((u - 100) / 40) * 80,
+                      55 + ((v - 80) / 40) * 80,
+                    ];
+                    const polyPts = [
+                      projectCorner(0, 0),
+                      projectCorner(1, 0),
+                      projectCorner(1, 1),
+                      projectCorner(0, 1),
+                    ]
+                      .map(([u, v]) => toSvg(u, v).join(','))
+                      .join(' ');
+                    const [midU, midV] = projectCorner(0.5, 0.5);
+                    const [midSx, midSy] = toSvg(midU, midV);
                     return (
-                      <g key={c.id} onClick={() => setSelectedCorner(c.id)} className="cursor-pointer">
-                        <circle cx={sx} cy={sy} r={active ? 11 : 8} fill={c.bg} stroke={c.color} strokeWidth={active ? 3 : 2} />
-                        <text x={sx - 4} y={sy + 4} fill={c.color} fontSize={11} fontWeight={800}>{c.id}</text>
-                      </g>
+                      <>
+                        <polygon points={polyPts} fill="#faf5ff" stroke={NOTE_COLORS.image} strokeWidth={2} />
+                        {CORNERS_AD.map((c) => {
+                          const [u, v] = projectCorner(c.board[0], c.board[1]);
+                          const [sx, sy] = toSvg(u, v);
+                          const active = selectedCorner === c.id;
+                          return (
+                            <g key={c.id} onClick={() => setSelectedCorner(c.id)} className="cursor-pointer">
+                              <circle cx={sx} cy={sy} r={active ? 11 : 8} fill={c.bg} stroke={c.color} strokeWidth={active ? 3 : 2} />
+                              <text x={sx - 4} y={sy + 4} fill={c.color} fontSize={11} fontWeight={800}>{c.id}</text>
+                            </g>
+                          );
+                        })}
+                        <circle cx={midSx} cy={midSy} r={3.5} fill={NOTE_COLORS.image} />
+                        <text x={58} y={154} fill={NOTE_COLORS.image} fontSize={9.5} fontWeight={700} fontFamily="JetBrains Mono">
+                          (0.5,0.5) → ({midU.toFixed(zhangViewCompare === 'H1' ? 0 : 2)}, {midV.toFixed(zhangViewCompare === 'H1' ? 0 : 2)}) px
+                        </text>
+                      </>
                     );
-                  })}
-                  {/* Midpoint (0.5, 0.5) -> (120, 100) */}
-                  <circle cx={125} cy={95} r={3.5} fill={NOTE_COLORS.image} />
-                  <text x={94} y={152} fill={NOTE_COLORS.image} fontSize={9.5} fontFamily="JetBrains Mono">
-                    (0.5,0.5) → (120,100) px
-                  </text>
+                  })()}
                 </svg>
               </div>
 
@@ -850,10 +1127,11 @@ export function DltCalibrationLab() {
                 display
               />
               <div className="text-xs text-stone-700 text-center">
+                <strong>Front-facing midpoint:</strong> <MathTex tex="(0.5, 0.5) \mapsto (120, 100)\,\text{px}" /> •{' '}
                 <strong>Check with Corner D (1, 1):</strong>{' '}
-                <MathTex tex="u = 40(1)+100 = 140\,\text{px}\;\checkmark, \quad v = 40(1)+80 = 120\,\text{px}\;\checkmark" />{' '}
+                <MathTex tex="u = 40(1)+100 = 140\,\text{px}\;\checkmark, \quad v = 40(1)+80 = 120\,\text{px}\;\checkmark" />.{' '}
                 <span className="text-stone-500">
-                  (In general tilted DLT you still feed all 4 matches A–D to solve the 8 DoF!)
+                  Simple A–B and A–C differences work here because the board is front-facing (zero perspective tilt); in a general tilted view, all 4 corners A–D are needed to constrain the 8-DoF homography!
                 </span>
               </div>
             </div>
@@ -861,32 +1139,49 @@ export function DltCalibrationLab() {
 
           {/* 2. Tilted Photo 2 (H2): Full Product BEFORE Division + Denominator 1 + 0.12X! */}
           <div className="paper-card rounded-2xl p-5 sm:p-6 space-y-4">
-            <h3 className="text-lg font-bold text-stone-900">
-              2. Tilted Photo 2 (<MathTex tex="H_2" />): Homogeneous Product &amp; Denominator{' '}
-              <MathTex tex="\mathbf{1 + 0.12X}" />
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-stone-900">
+                2. Tilted Photo 2 (<MathTex tex="H_2" />): Homogeneous Product &amp; Separate Divide Step
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setH2TestX(0.5); setH2TestY(0.5); }}
+                className="px-3 py-1 rounded-lg bg-[#fef3c7] border border-[#f59e0b] text-[#92400e] text-xs font-bold cursor-pointer"
+              >
+                Test (0.5, 0.5) → (122, 104.8, 1.06)ᵀ → (115.09, 98.87)
+              </button>
+            </div>
             <p className="text-xs text-stone-600">
               When the board tilts in depth, row 3 becomes <MathTex tex="[0.12,\; 0,\; 1]" /> instead of{' '}
-              <MathTex tex="[0,\; 0,\; 1]" />. Always compute the full product <strong>before</strong> dividing by{' '}
-              <strong className="text-[#c2410c]">1 + 0.12X</strong>!
+              <MathTex tex="[0,\; 0,\; 1]" />. Always compute the full homogeneous product <strong>first</strong>, then
+              divide by <strong className="text-[#c2410c]">1 + 0.12X</strong> as a separate step!
             </p>
 
             <div className="rounded-xl paper-inset p-4 space-y-3">
               <MathTex
-                tex="H_2 \textcolor{#15803d}{\begin{bmatrix}X\\Y\\1\end{bmatrix}} = \begin{bmatrix} 44 & 0 & 100 \\ 9.6 & 40 & 80 \\ \textcolor{#c2410c}{0.12} & 0 & \textcolor{#c2410c}{1} \end{bmatrix}\textcolor{#15803d}{\begin{bmatrix}X\\Y\\1\end{bmatrix}} = \begin{bmatrix} 44X + 100 \\ 9.6X + 40Y + 80 \\ \boxed{\textcolor{#c2410c}{1 + 0.12X}} \end{bmatrix} \implies \textcolor{#7e22ce}{u} = \frac{44X + 100}{\textcolor{#c2410c}{1 + 0.12X}},\; \textcolor{#7e22ce}{v} = \frac{9.6X + 40Y + 80}{\textcolor{#c2410c}{1 + 0.12X}}"
+                tex="H_2 \textcolor{#15803d}{\begin{bmatrix}X\\Y\\1\end{bmatrix}} = \begin{bmatrix} 44 & 0 & 100 \\ 9.6 & 40 & 80 \\ \textcolor{#c2410c}{0.12} & 0 & \textcolor{#c2410c}{1} \end{bmatrix}\textcolor{#15803d}{\begin{bmatrix}X\\Y\\1\end{bmatrix}} = \begin{bmatrix} 44X + 100 \\ 9.6X + 40Y + 80 \\ \boxed{\textcolor{#c2410c}{0.12X + 1}} \end{bmatrix}"
                 display
               />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center pt-2 border-t border-[#e5decb]">
+              {/* Separate Step 1 (Homogeneous) -> Step 2 (Divide) live readout */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-[#fffefb] border border-[#e5decb] p-3">
+                  <div className="text-[11px] font-bold text-[#b45309] uppercase">Step 1: Multiply (Before Divide)</div>
+                  <MathTex
+                    tex={`H_2\\textcolor{#15803d}{\\begin{bmatrix}${h2TestX.toFixed(1)}\\\\${h2TestY.toFixed(1)}\\\\1\\end{bmatrix}} = \\begin{bmatrix}${h2Eval.numU.toFixed(1)}\\\\${h2Eval.numV.toFixed(1)}\\\\\\textcolor{#c2410c}{${h2Eval.denom.toFixed(2)}}\\end{bmatrix}`}
+                    display
+                  />
+                </div>
+                <div className="rounded-xl bg-[#f3e8ff]/50 border border-[#d8b4fe] p-3">
+                  <div className="text-[11px] font-bold text-[#7e22ce] uppercase">Step 2: Divide by Denominator ({h2Eval.denom.toFixed(2)})</div>
+                  <MathTex
+                    tex={`\\textcolor{#7e22ce}{(u, v)} = \\left(\\frac{${h2Eval.numU.toFixed(1)}}{${h2Eval.denom.toFixed(2)}},\\; \\frac{${h2Eval.numV.toFixed(1)}}{${h2Eval.denom.toFixed(2)}}\\right) \\approx \\textcolor{#7e22ce}{\\mathbf{(${h2Eval.u.toFixed(2)},\\; ${h2Eval.v.toFixed(2)})}\\,\\text{px}}`}
+                    display
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center pt-2 border-t border-[#e5decb]">
                 <SliderControl label={<>■ Test <MathTex tex="\textcolor{#15803d}{X}" /></>} value={h2TestX} min={0} max={3} step={0.5} decimals={1} accent="world" onChange={setH2TestX} />
                 <SliderControl label={<>■ Test <MathTex tex="\textcolor{#15803d}{Y}" /></>} value={h2TestY} min={0} max={3} step={0.5} decimals={1} accent="world" onChange={setH2TestY} />
-                <div className="rounded-xl bg-[#fffefb] border border-[#e5decb] p-2.5 text-xs font-mono text-center">
-                  <div>
-                    Denom = <strong className="text-[#c2410c]">{h2Eval.denom.toFixed(2)}</strong>
-                  </div>
-                  <div className="text-[#7e22ce] font-bold">
-                    (u, v) = ({h2Eval.u.toFixed(1)}, {h2Eval.v.toFixed(1)}) px
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -895,43 +1190,58 @@ export function DltCalibrationLab() {
           <div className="paper-card rounded-2xl p-5 sm:p-6 space-y-4">
             <h3 className="text-lg font-bold text-stone-900">
               3. Solving <MathTex tex="\textcolor{#b45309}{K}" /> From <MathTex tex="H_2" /> &amp;{' '}
-              <MathTex tex="H_3" /> (Perpendicularity <MathTex tex="\cdot" /> &amp; Equal Length)
+              <MathTex tex="H_3" /> (Click Each Equation to Highlight!)
             </h3>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
               {/* cy = 80 */}
-              <div className="rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309]">
+              <div
+                onClick={() => setActiveZhangEq('cy')}
+                className={`rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309] cursor-pointer transition ${
+                  activeZhangEq === 'cy' ? 'ring-2 ring-[#b45309]/40 bg-[#fef3c7]/35' : ''
+                }`}
+              >
                 <div className="font-bold text-stone-900">Step A: H₂ Perpendicularity → c_y = 80</div>
                 <p className="text-stone-600">
                   Camera-space board axes <MathTex tex="\textcolor{#1d4ed8}{d_x} = K^{-1}h_1" /> and{' '}
                   <MathTex tex="\textcolor{#1d4ed8}{d_y} = K^{-1}h_2" /> must be perpendicular (dot product{' '}
-                  <MathTex tex="\cdot" /> = 0):
+                  <MathTex tex="d_x^\top d_y = 0" />):
                 </p>
                 <MathTex
                   tex="\textcolor{#1d4ed8}{d_x} = \begin{bmatrix}(44-0.12\textcolor{#b45309}{c_x})/\textcolor{#b45309}{f} \\ (9.6-0.12\textcolor{#b45309}{c_y})/\textcolor{#b45309}{f} \\ 0.12\end{bmatrix}, \; \textcolor{#1d4ed8}{d_y} = \begin{bmatrix}0 \\ 40/\textcolor{#b45309}{f} \\ 0\end{bmatrix}"
                   display
                 />
                 <MathTex
-                  tex="\textcolor{#1d4ed8}{d_x \cdot d_y} = 0 \implies 9.6 - 0.12\textcolor{#b45309}{c_y} = 0 \implies \boxed{\textcolor{#b45309}{c_y = 80}}"
+                  tex="\textcolor{#1d4ed8}{d_x^\top d_y} = 0 \implies 9.6 - 0.12\textcolor{#b45309}{c_y} = 0 \implies \boxed{\textcolor{#b45309}{c_y = 80}}"
                   display
                 />
               </div>
 
               {/* cx = 100 */}
-              <div className="rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309]">
+              <div
+                onClick={() => setActiveZhangEq('cx')}
+                className={`rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309] cursor-pointer transition ${
+                  activeZhangEq === 'cx' ? 'ring-2 ring-[#b45309]/40 bg-[#fef3c7]/35' : ''
+                }`}
+              >
                 <div className="font-bold text-stone-900">Step B: H₃ (Other Tilt) → c_x = 100</div>
                 <p className="text-stone-600">
                   Tilt the board along the other axis (<MathTex tex="H_3" /> with{' '}
                   <MathTex tex="h_1^{(3)}=(40,0,0)^T" />, <MathTex tex="h_2^{(3)}=(12,41.6,0.12)^T" />):
                 </p>
                 <MathTex
-                  tex="\textcolor{#1d4ed8}{d_x^{(3)} \cdot d_y^{(3)}} = 0 \implies 12 - 0.12\textcolor{#b45309}{c_x} = 0 \implies \boxed{\textcolor{#b45309}{c_x = 100}}"
+                  tex="\textcolor{#1d4ed8}{(d_x^{(3)})^\top d_y^{(3)}} = 0 \implies 12 - 0.12\textcolor{#b45309}{c_x} = 0 \implies \boxed{\textcolor{#b45309}{c_x = 100}}"
                   display
                 />
               </div>
 
               {/* f = 200 */}
-              <div className="rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309]">
+              <div
+                onClick={() => setActiveZhangEq('f')}
+                className={`rounded-xl paper-inset p-4 space-y-2 border-t-4 border-t-[#b45309] cursor-pointer transition ${
+                  activeZhangEq === 'f' ? 'ring-2 ring-[#b45309]/40 bg-[#fef3c7]/35' : ''
+                }`}
+              >
                 <div className="font-bold text-stone-900">Step C: H₂ Equal Length → f = 200</div>
                 <p className="text-stone-600">
                   Plug <MathTex tex="\textcolor{#b45309}{c_x=100, c_y=80}" /> into <MathTex tex="d_x" /> (giving{' '}
@@ -943,6 +1253,20 @@ export function DltCalibrationLab() {
                 />
               </div>
             </div>
+
+            <ExpandableDerivation title="Expand: General 5-Parameter Intrinsics via B = K⁻ᵀK⁻¹ (Why ≥ 3 Varied Views)">
+              <p>
+                In the general case (distinct <MathTex tex="f_x, f_y" />, skew <MathTex tex="\gamma" />, principal point{' '}
+                <MathTex tex="c_x, c_y" /> — 5 unknowns total), define the symmetric <MathTex tex="3\times 3" /> matrix{' '}
+                <MathTex tex="B = K^{-T}K^{-1}" />. Each homography <MathTex tex="H_i = [h_1\; h_2\; h_3]" /> gives{' '}
+                <strong>2 linear constraints on B</strong>:
+              </p>
+              <MathTex tex="h_1^T B h_2 = 0 \quad (\text{orthogonality}), \qquad h_1^T B h_1 = h_2^T B h_2 \quad (\text{equal length})" display />
+              <p>
+                With 2 constraints per view, solving all 5 intrinsics requires <strong>at least 3 suitably varied views</strong>{' '}
+                (if you repeat front-facing views, those equations repeat without constraining <MathTex tex="c_x, c_y, f" />!).
+              </p>
+            </ExpandableDerivation>
 
             <div className="rounded-xl bg-[#fef3c7]/60 border border-[#f59e0b] p-4 flex flex-wrap items-center justify-around gap-4">
               <MathTex
@@ -969,11 +1293,13 @@ export function DltCalibrationLab() {
           <div className="paper-card rounded-2xl p-5 sm:p-6 space-y-5">
             <div>
               <h3 className="text-lg font-bold text-stone-900">
-                Recovering Pose <MathTex tex="\textcolor{#1d4ed8}{R_2}" /> &amp;{' '}
-                <MathTex tex="\textcolor{#c2410c}{t_2}" /> From <MathTex tex="H_2" /> (Goodnotes p. 43)
+                Recovering Board-to-Camera Pose (<MathTex tex="\textcolor{#1d4ed8}{R_2}" />,{' '}
+                <MathTex tex="\textcolor{#c2410c}{t_2}" />) From <MathTex tex="H_2" /> (Goodnotes p. 43)
               </h3>
               <p className="text-xs text-stone-600 mt-0.5">
-                Since <MathTex tex="H_2 = \frac{1}{s}\textcolor{#b45309}{K}[\textcolor{#1d4ed8}{r_1},\; \textcolor{#1d4ed8}{r_2},\; \textcolor{#c2410c}{t_2}]" />,
+                Here <MathTex tex="(\textcolor{#1d4ed8}{R_i}, \textcolor{#c2410c}{t_i})" /> is the{' '}
+                <strong>board-to-camera pose for image <MathTex tex="i" /></strong>. Since{' '}
+                <MathTex tex="H_2 = \frac{1}{s}\textcolor{#b45309}{K}[\textcolor{#1d4ed8}{r_1},\; \textcolor{#1d4ed8}{r_2},\; \textcolor{#c2410c}{t_2}]" />,
                 multiply by <MathTex tex="\textcolor{#b45309}{K^{-1}}" />, measure ONLY the first two rotation column norms,
                 scale ALL THREE columns together, and take the cross product <MathTex tex="\times" />!
               </p>
@@ -1138,6 +1464,20 @@ export function DltCalibrationLab() {
                     tex="\text{Build } r_3\text{: } \textcolor{#1d4ed8}{r_3 = r_1 \times r_2} = \begin{bmatrix}0.8\\0\\0.6\end{bmatrix} \times \begin{bmatrix}0\\1\\0\end{bmatrix} = \textcolor{#1d4ed8}{\begin{bmatrix}-0.6\\0\\0.8\end{bmatrix}}"
                     display
                   />
+                </div>
+
+                {/* Side-by-Side Comparison of the TWO Different "Third Columns" */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-[#fff7ed] border border-[#fdba74] p-3 space-y-1">
+                    <div className="font-bold text-[#c2410c]">3rd Column of 5·K⁻¹H₂ = Translation t₂</div>
+                    <MathTex tex="\textcolor{#c2410c}{t_2} = \textcolor{#c2410c}{\begin{bmatrix}0\\0\\5\end{bmatrix}}" display />
+                    <div className="text-[10.5px] text-stone-600">Board origin in camera coords (scaled by ×5)</div>
+                  </div>
+                  <div className="rounded-xl bg-[#eff6ff] border border-[#93c5fd] p-3 space-y-1">
+                    <div className="font-bold text-[#1d4ed8]">3rd Column of R₂ = Cross Product r₁ × r₂</div>
+                    <MathTex tex="\textcolor{#1d4ed8}{r_3} = \textcolor{#1d4ed8}{\begin{bmatrix}-0.6\\0\\0.8\end{bmatrix}}" display />
+                    <div className="text-[10.5px] text-stone-600">Board Z-axis in camera coords (unit vector!)</div>
+                  </div>
                 </div>
 
                 <div className="rounded-xl bg-[#fffefb] border border-[#e5decb] p-4">

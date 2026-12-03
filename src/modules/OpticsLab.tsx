@@ -30,12 +30,19 @@ export function OpticsLab() {
     const xPinhole = (-f * A) / safeZ;
 
     // Depth of Field bounds for given sensor plane eSensor and max blur diameter 2R = pixelPitchMm
-    // At sensor distance e_s, acceptable sharp focus planes lie in [e_min, e_max] where L|e_s - e|/(2e) <= c/2
     const c = pixelPitchMm;
     const eMin = (effectiveL * actualSensor) / (effectiveL + c);
     const eMax = effectiveL > c ? (effectiveL * actualSensor) / (effectiveL - c) : Infinity;
     const zNear = eMax > f && isFinite(eMax) ? (f * eMax) / (eMax - f) : f + 1;
     const zFar = eMin > f ? (f * eMin) / (eMin - f) : Infinity;
+
+    // Separate labeled quantities: straight-line range, chosen focus distance Z_focus, and a 2nd object at Z2!
+    const straightRange = Math.hypot(safeZ, A);
+    const zFocus = actualSensor > f + 0.2 ? (f * actualSensor) / (actualSensor - f) : Infinity;
+    const zObj2 = Math.min(360, Math.round(safeZ + 28));
+    const eSharp2 = (f * zObj2) / (zObj2 - f);
+    const R2 = (effectiveL * Math.abs(actualSensor - eSharp2)) / (2 * eSharp2);
+    const isObj2Sharp = 2 * R2 <= pixelPitchMm;
 
     return {
       safeZ,
@@ -50,6 +57,11 @@ export function OpticsLab() {
       xPinhole,
       zNear,
       zFar,
+      straightRange,
+      zFocus,
+      zObj2,
+      R2,
+      isObj2Sharp,
     };
   }, [f, Z, A, L, eSensor, pixelPitchMm, pinholeMode]);
 
@@ -350,14 +362,31 @@ export function OpticsLab() {
               )}
 
               {/* Object Arrow A */}
-              <line x1={objX} y1={axisY} x2={objX} y2={objY} stroke="#10b981" strokeWidth={3.5} />
-              <circle cx={objX} cy={objY} r={4.5} fill="#34d399" stroke="#ffffff" strokeWidth={1.5} />
+              <line x1={objX} y1={axisY} x2={objX} y2={objY} stroke="#15803d" strokeWidth={3.5} />
+              <circle cx={objX} cy={objY} r={4.5} fill="#15803d" stroke="#ffffff" strokeWidth={1.5} />
+              {/* Straight-line range diagonal from optical center to object tip */}
+              <line x1={lensX} y1={axisY} x2={objX} y2={objY} stroke="#1d4ed8" strokeWidth={1.2} strokeDasharray="3 3" opacity={0.55} />
               <text x={objX - 18} y={(axisY + objY) / 2} fill="#15803d" fontSize={13} fontWeight={700}>
-                A
+                A₁
               </text>
-              <text x={objX - 20} y={axisY + 18} fill="#34d399" fontSize={11} fontWeight={700}>
-                Object
+              <text x={objX - 24} y={axisY + 18} fill="#15803d" fontSize={10.5} fontWeight={700}>
+                Obj 1 (Z={optics.safeZ.toFixed(0)})
               </text>
+
+              {/* Second Object A2 at a different distance Z2 (shows 2 objects both sharp inside DoF!) */}
+              {(() => {
+                const obj2X = Math.max(28, lensX - Math.min(optics.zObj2 * scaleX, 336));
+                const obj2Y = axisY - A * 0.78 * scaleY;
+                return (
+                  <g opacity={0.9}>
+                    <line x1={obj2X} y1={axisY} x2={obj2X} y2={obj2Y} stroke={optics.isObj2Sharp ? '#0f766e' : '#be123c'} strokeWidth={2.5} strokeDasharray="4 2" />
+                    <circle cx={obj2X} cy={obj2Y} r={4} fill={optics.isObj2Sharp ? '#0f766e' : '#be123c'} stroke="#fff" strokeWidth={1.2} />
+                    <text x={obj2X - 18} y={obj2Y - 6} fill={optics.isObj2Sharp ? '#0f766e' : '#be123c'} fontSize={10} fontWeight={700}>
+                      Obj 2 {optics.isObj2Sharp ? '(Sharp ✓)' : '(Blur)'}
+                    </text>
+                  </g>
+                );
+              })()}
 
               {/* Distance annotations Z, f, e, delta */}
               <g fontSize={11} fontFamily="JetBrains Mono" fill="#94a3b8">
@@ -383,46 +412,55 @@ export function OpticsLab() {
             </svg>
           </div>
 
-          {/* Live Readout Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 pb-4">
-            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-3">
-              <div className="text-[11px] text-stone-500">Sharp Focus Plane (e)</div>
-              <div className="text-lg font-mono font-bold text-[#be123c]">{optics.eSharp.toFixed(1)} mm</div>
-              <div className="text-[10px] text-stone-500">vs f = {f} mm ({optics.pinholeErrorPct.toFixed(1)}% diff)</div>
+          {/* Live Readout Strip — Axial Depth, Straight-Line Range, Chosen Focus Distance & Blur Circle */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 px-4 pb-4">
+            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-2.5">
+              <div className="text-[10px] font-semibold text-stone-500">Axial Depth Z_C</div>
+              <div className="text-base font-mono font-bold text-[#1d4ed8]">{optics.safeZ.toFixed(0)} mm</div>
+              <div className="text-[10px] text-stone-500">Range: {optics.straightRange.toFixed(1)} mm</div>
             </div>
-            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-3">
-              <div className="text-[11px] text-stone-500">Defocus Offset (δ)</div>
-              <div className="text-lg font-mono font-bold text-[#b45309]">{optics.delta.toFixed(1)} mm</div>
-              <div className="text-[10px] text-stone-500">|e_sensor − e_sharp|</div>
+            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-2.5">
+              <div className="text-[10px] font-semibold text-stone-500">Chosen Focus Dist.</div>
+              <div className="text-base font-mono font-bold text-[#b45309]">
+                {isFinite(optics.zFocus) ? `${optics.zFocus.toFixed(0)} mm` : '∞'}
+              </div>
+              <div className="text-[10px] text-stone-500">from e_sensor={optics.actualSensor.toFixed(0)}</div>
             </div>
-            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-3">
-              <div className="text-[11px] text-stone-500">Blur Circle Radius (R)</div>
-              <div className="text-lg font-mono font-bold text-[#1d4ed8]">{optics.R.toFixed(2)} mm</div>
-              <div className="text-[10px] text-stone-500">Diameter 2R = {(2 * optics.R).toFixed(2)} mm</div>
+            <div className="rounded-xl bg-[#f8f4ea] border border-[#e4dccb] p-2.5">
+              <div className="text-[10px] font-semibold text-stone-500">Blur Circle (2R)</div>
+              <div className="text-base font-mono font-bold text-[#7e22ce]">{(2 * optics.R).toFixed(2)} mm</div>
+              <div className="text-[10px] text-stone-500">δ = {optics.delta.toFixed(1)} mm</div>
             </div>
             <div
-              className={`rounded-xl border p-3 ${
-                optics.isSharp
-                  ? 'bg-[#eef8f0] border-[#86efac]'
-                  : 'bg-[#fff1f2] border-[#fda4af]'
+              className={`rounded-xl border p-2.5 ${
+                optics.isSharp ? 'bg-[#eef8f0] border-[#86efac]' : 'bg-[#fff1f2] border-[#fda4af]'
               }`}
             >
-              <div className="text-[11px] text-stone-700">Sharpness Check (2R &lt; 1 px)</div>
-              <div className={`text-sm font-bold flex items-center gap-1.5 mt-1 ${optics.isSharp ? 'text-[#15803d]' : 'text-[#be123c]'}`}>
-                {optics.isSharp ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" /> IN FOCUS
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-4 h-4" /> BLURRY
-                  </>
-                )}
+              <div className="text-[10px] text-stone-700 font-semibold">Obj 1 (Z={optics.safeZ.toFixed(0)})</div>
+              <div className={`text-xs font-bold flex items-center gap-1 mt-0.5 ${optics.isSharp ? 'text-[#15803d]' : 'text-[#be123c]'}`}>
+                {optics.isSharp ? <><CheckCircle2 className="w-3.5 h-3.5" /> SHARP</> : <><AlertTriangle className="w-3.5 h-3.5" /> BLUR</>}
               </div>
-              <div className="text-[10px] text-stone-500 mt-0.5">
-                DoF: [{optics.zNear.toFixed(0)}, {isFinite(optics.zFar) ? optics.zFar.toFixed(0) : '∞'}] mm
-              </div>
+              <div className="text-[9.5px] text-stone-500">DoF [{optics.zNear.toFixed(0)}, {isFinite(optics.zFar) ? optics.zFar.toFixed(0) : '∞'}]</div>
             </div>
+            <div
+              className={`rounded-xl border p-2.5 ${
+                optics.isObj2Sharp ? 'bg-[#eef8f0] border-[#86efac]' : 'bg-[#fff1f2] border-[#fda4af]'
+              }`}
+            >
+              <div className="text-[10px] text-stone-700 font-semibold">Obj 2 (Z={optics.zObj2})</div>
+              <div className={`text-xs font-bold flex items-center gap-1 mt-0.5 ${optics.isObj2Sharp ? 'text-[#15803d]' : 'text-[#be123c]'}`}>
+                {optics.isObj2Sharp ? <><CheckCircle2 className="w-3.5 h-3.5" /> ALSO SHARP!</> : <><AlertTriangle className="w-3.5 h-3.5" /> BLUR</>}
+              </div>
+              <div className="text-[9.5px] text-stone-500">2R₂={(2 * optics.R2).toFixed(2)} mm</div>
+            </div>
+          </div>
+
+          <div className="mx-4 mb-4 rounded-xl bg-[#eff6ff] border border-[#bfdbfe] px-3.5 py-2.5 text-xs text-stone-700 leading-relaxed">
+            <strong className="text-[#1d4ed8]">Changing Focus vs. Changing Focal Length:</strong> Moving{' '}
+            <MathTex tex="e_{\text{sensor}}" /> changes the <strong>chosen focus distance</strong> (which depth has{' '}
+            <MathTex tex="\delta=0" />) while keeping <MathTex tex="f" /> fixed. Changing <strong>focal length</strong>{' '}
+            <MathTex tex="f" /> changes lens optical power (magnification &amp; FOV) <em>and</em> shifts the sharp focus plane.
+            Shrinking aperture <MathTex tex="L" /> widens Depth of Field so both Obj 1 &amp; Obj 2 look sharp together!
           </div>
         </div>
 

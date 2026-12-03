@@ -74,6 +74,10 @@ export function ExtrinsicsLab() {
   const [stageProgress, setStageProgress] = useState(1.0); // 0..1 within current stage
   const [isPlaying, setIsPlaying] = useState(false);
 
+  // Quick column prediction & both-origins check state
+  const [predictColChoice, setPredictColChoice] = useState<Record<number, string>>({});
+  const [originCheck, setOriginCheck] = useState<'world_origin' | 'cam_origin'>('world_origin');
+
   const [orbit, setOrbit] = useState<OrbitCamera>({
     azimuth: 0.65,
     elevation: 0.42,
@@ -629,7 +633,7 @@ export function ExtrinsicsLab() {
           <div className="px-4 py-3 border-t border-[#e5decb] bg-[#faf6ec] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold text-[#c2410c]">
               <ArrowLeftRight className="w-4 h-4" />
-              Same orange arrow (C → W) in:
+              Orange arrow (camera origin → world origin) in:
             </div>
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
               <button
@@ -762,27 +766,63 @@ export function ExtrinsicsLab() {
             </div>
 
             {/* Live Step-by-Step Calculation Box */}
-            <div className="rounded-xl paper-inset p-3.5 text-xs text-stone-700 leading-relaxed space-y-1.5">
-              {highlight.kind === 'worldAxis' && (
-                <>
-                  <div className="font-bold text-[#15803d]">
-                    Picking <span className="font-mono">{UNIT_VECS[highlight.idx]}</span> on World {AXIS_NAMES[highlight.idx]}_W → Calculating Column {highlight.idx + 1}:
-                  </div>
-                  <MathTex
-                    tex={`R_{CW}\\textcolor{#15803d}{\\begin{bmatrix}${highlight.idx === 0 ? 1 : 0}\\\\${highlight.idx === 1 ? 1 : 0}\\\\${highlight.idx === 2 ? 1 : 0}\\end{bmatrix}_W} = \\textcolor{#1d4ed8}{\\begin{bmatrix}${mat3Col(
-                      math.R_CW,
-                      highlight.idx,
-                    )
-                      .map((v) => fmt(v, isFig8Mode ? 0 : 2))
-                      .join('\\\\')}\\end{bmatrix}_C}`}
-                    display
-                  />
-                  <div className="text-[11px] text-stone-600">
-                    Each entry is the dot product with a Camera axis:{' '}
-                    <MathTex tex={`(\\hat{x}_C\\cdot\\hat{e}_W,\\; \\hat{y}_C\\cdot\\hat{e}_W,\\; \\hat{z}_C\\cdot\\hat{e}_W)`} />.
-                  </div>
-                </>
-              )}
+            <div className="rounded-xl paper-inset p-3.5 text-xs text-stone-700 leading-relaxed space-y-2">
+              {highlight.kind === 'worldAxis' && (() => {
+                const colVec = mat3Col(math.R_CW, highlight.idx);
+                const colNorm = Math.hypot(colVec[0], colVec[1], colVec[2]);
+                const fig8Answers = ['[0, 0, 1]ᵀ', '[-1, 0, 0]ᵀ', '[0, -1, 0]ᵀ'];
+                const options = ['[0, 0, 1]ᵀ', '[-1, 0, 0]ᵀ', '[0, -1, 0]ᵀ', '[1, 0, 0]ᵀ'];
+                const chosen = predictColChoice[highlight.idx];
+                const correctAns = fig8Answers[highlight.idx];
+                return (
+                  <>
+                    <div className="font-bold text-[#15803d]">
+                      Col {highlight.idx + 1} = World unit axis {AXIS_NAMES[highlight.idx]}_W ({UNIT_VECS[highlight.idx]}) expressed in Camera {'{C}'}:
+                    </div>
+                    {isFig8Mode && (
+                      <div className="rounded-lg bg-[#fffefb] border border-[#e5decb] p-2.5 space-y-1.5">
+                        <div className="text-[11px] font-bold text-stone-700">
+                          Quick prediction — which Camera axis does {AXIS_NAMES[highlight.idx]}_W align with?
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {options.map((opt) => {
+                            const isPicked = chosen === opt;
+                            const isRight = opt === correctAns;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() =>
+                                  setPredictColChoice((prev) => ({ ...prev, [highlight.idx]: opt }))
+                                }
+                                className={`px-2 py-1 rounded-md font-mono text-[11px] font-bold border cursor-pointer ${
+                                  isPicked
+                                    ? isRight
+                                      ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d]'
+                                      : 'bg-[#ffe4e6] border-[#be123c] text-[#be123c]'
+                                    : 'bg-[#faf6ec] border-[#dfd7c6] text-stone-700 hover:bg-[#f2ece0]'
+                                }`}
+                              >
+                                {opt} {isPicked ? (isRight ? '✓' : '✗') : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    <MathTex
+                      tex={`R_{CW}\\textcolor{#15803d}{\\begin{bmatrix}${highlight.idx === 0 ? 1 : 0}\\\\${highlight.idx === 1 ? 1 : 0}\\\\${highlight.idx === 2 ? 1 : 0}\\end{bmatrix}_W} = \\textcolor{#1d4ed8}{\\begin{bmatrix}${colVec
+                        .map((v) => fmt(v, isFig8Mode ? 0 : 2))
+                        .join('\\\\')}\\end{bmatrix}_C}, \\qquad \\|\\text{col}_${highlight.idx + 1}\\|_2 = ${colNorm.toFixed(2)}`}
+                      display
+                    />
+                    <div className="text-[11px] text-stone-600">
+                      An entry of <strong>+1</strong> means alignment with a positive camera axis (<strong>−1</strong> = opposite).
+                      Even as you rotate <MathTex tex="R_{CW}" />, every column stays unit length (<strong>‖col‖₂ = 1.00</strong>).
+                    </div>
+                  </>
+                );
+              })()}
               {highlight.kind === 'camAxis' && (
                 <>
                   <div className="font-bold text-[#1d4ed8]">
@@ -799,7 +839,7 @@ export function ExtrinsicsLab() {
               {(highlight.kind === 'translation' || highlight.kind === 'none') && (
                 <>
                   <div className="font-bold text-[#c2410c]">
-                    Getting Column 4 (<MathTex tex="\textcolor{#c2410c}{{}_C t_{CW}}" />) &amp; Assembling <MathTex tex="T_{CW}" />:
+                    Getting Column 4 (<MathTex tex="\textcolor{#c2410c}{{}_C t_{CW}}" />) &amp; Checking Both Origins:
                   </div>
                   <MathTex
                     tex={
@@ -817,6 +857,52 @@ export function ExtrinsicsLab() {
                   />
                 </>
               )}
+
+              {/* Check BOTH Origins by Applying T_CW */}
+              <div className="pt-2 border-t border-[#e5decb] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-bold text-stone-800">Check both origins with T_CW:</span>
+                  <div className="inline-flex p-0.5 rounded-lg bg-[#eae2d0] border border-[#dcd2bc]">
+                    <button
+                      type="button"
+                      onClick={() => setOriginCheck('world_origin')}
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold cursor-pointer ${
+                        originCheck === 'world_origin' ? 'bg-[#dcfce7] text-[#15803d]' : 'text-stone-600'
+                      }`}
+                    >
+                      World Origin O_W
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOriginCheck('cam_origin')}
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold cursor-pointer ${
+                        originCheck === 'cam_origin' ? 'bg-[#dbeafe] text-[#1d4ed8]' : 'text-stone-600'
+                      }`}
+                    >
+                      Camera Origin O_C
+                    </button>
+                  </div>
+                </div>
+                {originCheck === 'world_origin' ? (
+                  <MathTex
+                    tex={
+                      isFig8Mode
+                        ? `T_{CW}\\textcolor{#15803d}{\\begin{bmatrix}0\\\\0\\\\0\\\\1\\end{bmatrix}_W} = \\textcolor{#c2410c}{\\begin{bmatrix}0\\\\h\\\\4h\\\\1\\end{bmatrix}_C} \\;\\text{(world origin in }\\{C\\}\\text{!)}`
+                        : `T_{CW}\\textcolor{#15803d}{\\begin{bmatrix}0\\\\0\\\\0\\\\1\\end{bmatrix}_W} = \\textcolor{#c2410c}{\\begin{bmatrix}${fmt(math.arrowInC[0], 1)}\\\\${fmt(math.arrowInC[1], 1)}\\\\${fmt(math.arrowInC[2], 1)}\\\\1\\end{bmatrix}_C}`
+                    }
+                    display
+                  />
+                ) : (
+                  <MathTex
+                    tex={
+                      isFig8Mode
+                        ? `T_{CW}\\textcolor{#15803d}{\\begin{bmatrix}-4h\\\\0\\\\h\\\\1\\end{bmatrix}_W} = \\textcolor{#1d4ed8}{\\begin{bmatrix}0\\\\0\\\\0\\\\1\\end{bmatrix}_C} \\;\\text{(camera center maps to 0!)}`
+                        : `T_{CW}\\textcolor{#15803d}{\\begin{bmatrix}${fmt(-math.arrowInW[0], 1)}\\\\${fmt(-math.arrowInW[1], 1)}\\\\${fmt(-math.arrowInW[2], 1)}\\\\1\\end{bmatrix}_W} = \\textcolor{#1d4ed8}{\\begin{bmatrix}0\\\\0\\\\0\\\\1\\end{bmatrix}_C}`
+                    }
+                    display
+                  />
+                )}
+              </div>
             </div>
           </div>
 

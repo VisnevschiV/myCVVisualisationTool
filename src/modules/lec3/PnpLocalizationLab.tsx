@@ -174,11 +174,13 @@ export function PnpLocalizationLab() {
             PnP Pose Estimation: P1P → P4P, EPnP vs DLT &amp; Quadratic Uncertainty
           </h2>
           <p className="text-sm text-stone-700 max-w-3xl leading-relaxed">
-            When the camera is <strong>already calibrated</strong> (<MathTex tex="\textcolor{#b45309}{K}" /> is known),
-            each observed pixel gives a known 3D <strong>bearing ray direction</strong> — only the{' '}
-            <strong className="text-[#1d4ed8]">distance <MathTex tex="L" /> along each ray</strong> is unknown! How many
-            3D–2D point correspondences do we need to recover the 6-DoF pose{' '}
-            <MathTex tex="(\textcolor{#1d4ed8}{R}, \textcolor{#c2410c}{t})" />?
+            <strong>Inputs:</strong> known <strong className="text-[#15803d]">world 3D points</strong>,{' '}
+            <strong className="text-[#7e22ce]">measured image pixels</strong>, and{' '}
+            <strong className="text-[#b45309]">known intrinsics <MathTex tex="K" /></strong>. Each pixel gives a known
+            camera ray, while camera-frame depth <MathTex tex="\textcolor{#1d4ed8}{L}" /> is unknown; each 3D–2D match
+            contributes <strong>two image constraints</strong>. <strong>PnP</strong> names the problem,{' '}
+            <strong>P3P</strong> is the 3-point case (up to 4 candidate poses), and <strong>EPnP</strong> is a solver
+            for <strong>four or more suitable correspondences</strong> (including planar configurations).
           </p>
         </div>
 
@@ -256,8 +258,8 @@ export function PnpLocalizationLab() {
             {[
               { n: 1 as const, name: 'P1P (1 Point)', badge: 'Infinite (Unbounded)', eqs: '2 eqs / 6 DoF', color: 'text-[#be123c]' },
               { n: 2 as const, name: 'P2P (2 Points)', badge: 'Infinite (Bounded)', eqs: '4 eqs / 6 DoF', color: 'text-[#b45309]' },
-              { n: 3 as const, name: 'P3P (3 Points)', badge: 'Up to 4 Solutions', eqs: '6 eqs / 6 DoF', color: 'text-[#1d4ed8]' },
-              { n: 4 as const, name: 'P4P (4 Points)', badge: 'Unique Solution', eqs: '8 eqs / 6 DoF', color: 'text-[#15803d]' },
+              { n: 3 as const, name: 'P3P (3 Points)', badge: 'Up to 4 Poses', eqs: '6 eqs / 6 DoF', color: 'text-[#1d4ed8]' },
+              { n: 4 as const, name: '3 + 1 Points (4th Check)', badge: 'Usually Resolves P3P', eqs: '8 eqs / 6 DoF', color: 'text-[#15803d]' },
             ].map((item) => (
               <button
                 key={item.n}
@@ -859,7 +861,7 @@ export function PnpLocalizationLab() {
               <div className="lg:col-span-7 rounded-2xl border border-[#e4dccb] paper-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-base font-bold text-stone-900">
-                    4 Points (P4P): 4th Point D Picks the 1 True Pose!
+                    A Fourth Point Usually Resolves the P3P Ambiguity
                   </h3>
                   <button
                     type="button"
@@ -992,7 +994,7 @@ export function PnpLocalizationLab() {
                     fontWeight={800}
                   >
                     {activeCand.isTrue
-                      ? '✓ Candidate #1 lands right on p_D (0.3 px) → UNIQUE TRUE POSE!'
+                      ? '✓ Candidate #1 lands on p_D (0.3 px) → resolves the P3P ambiguity!'
                       : `✗ Candidate #${activeCand.id} fits A, B, C but misses D by ${activeCand.errPx} px → REJECTED!`}
                   </text>
                 </svg>
@@ -1002,13 +1004,13 @@ export function PnpLocalizationLab() {
               <div className="lg:col-span-5 space-y-4">
                 <div className="rounded-2xl border border-[#86efac] paper-card p-5 space-y-3">
                   <div className="text-xs font-bold text-[#15803d] uppercase">
-                    P4P Calculation — Breaking the P3P Ambiguity
+                    Disambiguation — A Fourth Point Usually Resolves P3P Ambiguity
                   </div>
                   <p className="text-xs text-stone-700 leading-relaxed">
-                    With <strong>4 non-coplanar points</strong> we have <strong>8 pixel equations</strong> for{' '}
-                    <strong>6 unknowns</strong>. Rather than solving a harder polynomial, we solve P3P on points{' '}
-                    <MathTex tex="(A, B, C)" /> and use the <strong>4th point <MathTex tex="D" /></strong> as a
-                    reprojection test:
+                    With <strong>4 suitably arranged points</strong> we have <strong>8 pixel equations</strong> for{' '}
+                    <strong>6 unknowns</strong>. Project the <strong>4th point <MathTex tex="D" /></strong> under each
+                    of the ≤ 4 P3P candidate poses and compare residuals (in degenerate configurations, a 4th point can
+                    rarely still fail to disambiguate, which is why we say <em>usually</em>):
                   </p>
                   <div className="rounded-xl paper-inset p-3">
                     <MathTex
@@ -1055,6 +1057,67 @@ export function PnpLocalizationLab() {
          ===================================================================== */}
       {tab === 'compare' && (
         <div className="space-y-5">
+          {/* Direct Answer to Slide Point-Count Question + What Each Method Estimates Table */}
+          <div className="paper-card rounded-2xl p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="text-xs font-bold text-[#1d4ed8] uppercase tracking-wider">
+                Why Are There Two DLT Point Counts (6 vs 4)? — What Each Method Estimates
+              </div>
+              <p className="text-xs text-stone-700 leading-relaxed">
+                <strong>With known <MathTex tex="K" />, EPnP is designed to estimate pose and can start with 4 suitable matches</strong>{' '}
+                (including planar configurations). General <MathTex tex="3\times 4" /> DLT needs{' '}
+                <strong>at least 6 suitably arranged 3D points</strong>, <em>even if you first normalize pixels with known K</em>{' '}
+                and fit an unconstrained projection matrix! Meanwhile, <strong>4 coplanar points</strong> in general
+                position fit a <strong><MathTex tex="3\times 3" /> plane homography</strong>, and known <MathTex tex="K" />{' '}
+                then lets you recover plane-to-camera pose!
+              </p>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e2d9c5] text-left text-stone-500">
+                    <th className="py-2 pr-3 font-bold">Method</th>
+                    <th className="py-2 pr-3 font-bold">Needs K?</th>
+                    <th className="py-2 pr-3 font-bold">What It Estimates</th>
+                    <th className="py-2 pr-3 font-bold">Min. Points</th>
+                    <th className="py-2 font-bold">Complexity / Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#eee7d8] text-stone-700">
+                  <tr className="bg-[#eef8f0]/60">
+                    <td className="py-2.5 pr-3 font-bold text-[#15803d]">EPnP (Lepetit ’09)</td>
+                    <td className="py-2.5 pr-3">Yes (calibrated)</td>
+                    <td className="py-2.5 pr-3">6-DoF Pose <MathTex tex="(R, t)" /> via 4 virtual control points</td>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-[#15803d]">≥ 4 suitable (3D or planar)</td>
+                    <td className="py-2.5"><MathTex tex="O(n)" /> complexity; outperforms unconstrained DLT on noisy poses in Lepetit ’09 &amp; lecture benchmarks (Slides 55–57).</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-3 font-bold text-[#1d4ed8]">P3P (+ 4th check)</td>
+                    <td className="py-2.5 pr-3">Yes (calibrated)</td>
+                    <td className="py-2.5 pr-3">Up to 4 candidate poses <MathTex tex="(R, t)" /></td>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-[#1d4ed8]">3 (+1 to resolve)</td>
+                    <td className="py-2.5">Closed-form quartic; ideal minimal solver inside RANSAC!</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-3 font-bold text-[#b45309]">General 3×4 DLT</td>
+                    <td className="py-2.5 pr-3">No (or optional norm.)</td>
+                    <td className="py-2.5 pr-3">Unconstrained <MathTex tex="3\times 4" /> matrix <MathTex tex="M" /> (11 DoF)</td>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-[#b45309]">≥ 6 non-coplanar 3D</td>
+                    <td className="py-2.5">Even with known <MathTex tex="K" />, fitting unconstrained <MathTex tex="[R\mid t]" /> has 11 DoF (ignores <MathTex tex="R^TR=I" />).</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-3 font-bold text-[#7e22ce]">Planar Homography DLT</td>
+                    <td className="py-2.5 pr-3">No for H; Yes for pose</td>
+                    <td className="py-2.5 pr-3"><MathTex tex="3\times 3" /> homography <MathTex tex="H" /> (8 DoF) → plane-to-cam pose via <MathTex tex="K^{-1}H" /></td>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-[#7e22ce]">≥ 4 coplanar (general pos.)</td>
+                    <td className="py-2.5">Only works when all points lie on a single plane (<MathTex tex="Z_W=0" />).</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="rounded-2xl border border-[#93c5fd] paper-card p-5 space-y-3">
               <div className="flex items-center justify-between">
@@ -1063,8 +1126,7 @@ export function PnpLocalizationLab() {
               </div>
               <ul className="text-xs text-stone-700 space-y-2 list-disc pl-4 leading-relaxed">
                 <li><strong>When you MUST use DLT:</strong> Camera is <strong>uncalibrated</strong> (<MathTex tex="K" /> unknown).</li>
-                <li><strong>Minimum points:</strong> <strong>6</strong> (non-coplanar) or <strong>4</strong> (coplanar homography).</li>
-                <li><strong>Weakness:</strong> Treats 12 entries of <MathTex tex="M" /> as independent (ignores <MathTex tex="R R^T = I" />), so it is noisy and suboptimal for localization.</li>
+                <li><strong>Weakness for localization:</strong> Treats 12 entries of <MathTex tex="M" /> as independent (ignores <MathTex tex="R R^T = I" />), making pose estimates noisier than EPnP.</li>
               </ul>
             </div>
 
@@ -1076,9 +1138,8 @@ export function PnpLocalizationLab() {
                 <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#dcfce7] text-[#15803d]">Calibrated Only</span>
               </div>
               <ul className="text-xs text-stone-700 space-y-2 list-disc pl-4 leading-relaxed">
-                <li><strong>How it works:</strong> Expresses all <MathTex tex="n" /> 3D points as a weighted sum of just <strong>4 virtual control points</strong> → runs in <strong><MathTex tex="O(n)" /> time</strong>!</li>
-                <li><strong>Minimum points:</strong> <strong>3 (P3P) + 1</strong> for disambiguation = 4 points.</li>
-                <li><strong>Benchmarks (Slides 55–57):</strong> Up to <strong>10× more robust to noise</strong>, <strong>10× more accurate</strong>, and <strong>10× faster</strong> than DLT!</li>
+                <li><strong>How it works:</strong> Expresses all <MathTex tex="n" /> 3D points as weighted sums of <strong>4 virtual control points</strong> → runs in <strong><MathTex tex="O(n)" /> time</strong>!</li>
+                <li><strong>Lecture benchmarks (Slides 55–57):</strong> Substantially lower rotation/translation error and faster runtime than general DLT as <MathTex tex="n" /> grows.</li>
               </ul>
             </div>
           </div>
@@ -1210,15 +1271,18 @@ export function PnpLocalizationLab() {
           {/* Exact Exam Mathematical Proof (Slide 72 & 89!) */}
           <div className="lg:col-span-5 rounded-2xl border border-[#fda4af] paper-card p-5 space-y-3">
             <div className="text-xs font-bold text-[#be123c] uppercase">
-              Exam Proof: Why Depth Uncertainty Scales as <MathTex tex="Z^2" />
+              Quadratic Depth Uncertainty — Known-Width Model &amp; Stereo Depth Uncertainty
             </div>
             <p className="text-xs text-stone-700 leading-relaxed">
-              A known object (e.g. a racing gate of width <MathTex tex="W" />) at depth <MathTex tex="Z" /> projects
-              to pixel width <MathTex tex="w" />:
+              For a known fronto-parallel target width <MathTex tex="W" /> at depth <MathTex tex="Z" />, apparent pixel width is{' '}
+              <MathTex tex="w = \frac{\alpha W}{Z}" /> (analogous to <strong>stereo depth uncertainty</strong>{' '}
+              <MathTex tex="Z = \frac{fB}{d}" /> with fixed baseline <MathTex tex="B" /> and small disparity error{' '}
+              <MathTex tex="\Delta d" />):
             </p>
-            <MathTex tex="w = \frac{\alpha W}{Z} \iff Z = \frac{\alpha W}{w}" display />
+            <MathTex tex="w = \frac{\alpha W}{Z} \iff Z = \frac{\alpha W}{w} \qquad \Big(\text{Stereo: } Z = \frac{fB}{d} \implies |\Delta Z| \approx \frac{Z^2}{fB}\Delta d\Big)" display />
             <p className="text-xs text-stone-700">
-              Differentiate <MathTex tex="Z" /> with respect to pixel measurement <MathTex tex="w" />:
+              Under the small-error first-order approximation, differentiating <MathTex tex="Z" /> with respect to{' '}
+              <MathTex tex="w" /> gives:
             </p>
             <MathTex
               tex="\left|\frac{dZ}{dw}\right| = \frac{\alpha W}{w^2} = \frac{\alpha W}{(\alpha W / Z)^2} = \frac{Z^2}{\alpha W}"
@@ -1234,10 +1298,11 @@ export function PnpLocalizationLab() {
                 display
               />
             </div>
-            <p className="text-xs text-stone-500 leading-relaxed">
-              <strong>Key insight:</strong> Doubling the distance (<MathTex tex="Z \to 2Z" />) makes the depth error{' '}
-              <strong>4× larger</strong>! Meanwhile, lateral uncertainty grows only linearly (<MathTex tex="\Delta X \approx \frac{Z}{\alpha}\Delta u" />),
-              which is why the uncertainty region is an elongated ellipsoid pointing along the optical axis (Slide 72)!
+            <p className="text-xs text-stone-600 leading-relaxed">
+              <strong>Important distinction:</strong> Both this 1D known-width formula and{' '}
+              <strong>stereo depth uncertainty</strong> (<MathTex tex="Z = fB/d" />, fixed baseline, small disparity
+              error) explain why depth error scales as <MathTex tex="Z^2" /> — distinct from full 6-DoF PnP pose
+              covariance, which also depends on 3D landmark spread, number of points, and viewing geometry.
             </p>
           </div>
         </div>

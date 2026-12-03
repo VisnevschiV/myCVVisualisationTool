@@ -303,7 +303,14 @@ export function DistortionLab() {
             onClick={() => { setK1Micro(0); setK2E11(0); }}
             className="px-3 py-1.5 rounded-xl bg-[#fffefb] hover:bg-[#f5efe2] border border-[#dfd7c6] text-stone-700 text-xs font-semibold cursor-pointer"
           >
-            Zero Distortion
+            Reset Zero Distortion (k₁=k₂=0)
+          </button>
+          <button
+            type="button"
+            onClick={() => { setProbe({ u: u0, v: v0 }); setAnimStep(4); }}
+            className="px-3 py-1.5 rounded-xl bg-[#fef3c7] hover:bg-[#fde68a] border border-[#f59e0b] text-[#92400e] text-xs font-bold cursor-pointer"
+          >
+            Point at Center (u₀, v₀) — Stays Fixed!
           </button>
         </div>
 
