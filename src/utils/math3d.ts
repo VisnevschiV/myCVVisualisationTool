@@ -25,6 +25,7 @@ export function mat3Identity(): Mat3 {
   ];
 }
 
+
 export function rotX(deg: number): Mat3 {
   const r = deg * DEG2RAD;
   const c = Math.cos(r);
