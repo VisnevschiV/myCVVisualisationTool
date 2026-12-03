@@ -16,6 +16,7 @@ import {
   X,
   ExternalLink,
   NotebookPen,
+  Sparkles,
 } from 'lucide-react';
 import { SemanticColorLegend } from './components/NotebookPrimitives';
 import { ExtrinsicsLab } from './modules/ExtrinsicsLab';
@@ -31,9 +32,11 @@ import { ReprojectionLab } from './modules/lec3/ReprojectionLab';
 import { PnpLocalizationLab } from './modules/lec3/PnpLocalizationLab';
 import { OmnidirectionalLab } from './modules/lec3/OmnidirectionalLab';
 import { Lec3FormulaAndQuiz, Lec3ModuleId } from './modules/lec3/Lec3FormulaAndQuiz';
+import { VggtLab } from './modules/bonus/VggtLab';
 
-type LectureId = 'lec2' | 'lec3';
-type AnyModuleId = ModuleId | Lec3ModuleId;
+type LectureId = 'lec2' | 'lec3' | 'bonus';
+type BonusModuleId = 'bonus_vggt';
+type AnyModuleId = ModuleId | Lec3ModuleId | BonusModuleId;
 
 interface NavItem {
   id: AnyModuleId;
@@ -62,16 +65,28 @@ const LEC3_ITEMS: NavItem[] = [
   { id: 'l3_summary', label: 'Formulas & Slide 89', slides: 'Cheat Sheet + Quiz', icon: BookOpen, accent: 'text-[#b45309]' },
 ];
 
-const LECTURE_META: Record<LectureId, { title: string; pdf: string; defaultMod: AnyModuleId }> = {
+const BONUS_ITEMS: NavItem[] = [
+  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Alternating-Attention • 3D', icon: Sparkles, accent: 'text-[#7e22ce]' },
+];
+
+const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: string; defaultMod: AnyModuleId }> = {
   lec2: {
     title: 'Week 2 — Image Formation',
     pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/02_image_formation.pdf',
+    pdfLabel: 'Slides PDF',
     defaultMod: 'extrinsics',
   },
   lec3: {
     title: 'Week 3 — Camera Calibration',
     pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/03_camera_calibration.pdf',
+    pdfLabel: 'Slides PDF',
     defaultMod: 'l3_dlt',
+  },
+  bonus: {
+    title: 'Bonus — Modern 3D Vision (VGGT)',
+    pdf: 'https://arxiv.org/abs/2503.11651',
+    pdfLabel: 'arXiv Paper',
+    defaultMod: 'bonus_vggt',
   },
 };
 
@@ -93,7 +108,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navItems = lecture === 'lec2' ? LEC2_ITEMS : LEC3_ITEMS;
+  const navItems = lecture === 'lec2' ? LEC2_ITEMS : lecture === 'lec3' ? LEC3_ITEMS : BONUS_ITEMS;
   const meta = LECTURE_META[lecture];
 
   return (
@@ -122,24 +137,26 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => selectModule(lecture === 'lec2' ? 'formulas' : 'l3_summary')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                active === 'formulas' || active === 'l3_summary'
-                  ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
-                  : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
-              }`}
-            >
-              Formula Sheet
-            </button>
+            {lecture !== 'bonus' && (
+              <button
+                type="button"
+                onClick={() => selectModule(lecture === 'lec2' ? 'formulas' : 'l3_summary')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  active === 'formulas' || active === 'l3_summary'
+                    ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
+                    : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
+                }`}
+              >
+                Formula Sheet
+              </button>
+            )}
             <a
               href={meta.pdf}
               target="_blank"
               rel="noreferrer"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#fffefb] hover:bg-[#f5efe2] border border-[#dfd7c6] text-xs font-medium text-stone-700 transition"
             >
-              Slides PDF <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
+              {meta.pdfLabel} <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
             </a>
           </div>
         </div>
@@ -158,7 +175,7 @@ export default function App() {
             <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
               Notebook Section
             </div>
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
               <button
                 type="button"
                 onClick={() => switchLecture('lec2')}
@@ -168,7 +185,7 @@ export default function App() {
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Week 2
+                Wk 2
               </button>
               <button
                 type="button"
@@ -179,14 +196,29 @@ export default function App() {
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Week 3
+                Wk 3
+              </button>
+              <button
+                type="button"
+                onClick={() => switchLecture('bonus')}
+                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  lecture === 'bonus'
+                    ? 'bg-[#f3e8ff] text-[#7e22ce] shadow-sm border border-[#d8b4fe]'
+                    : 'text-stone-600 hover:text-[#7e22ce]'
+                }`}
+              >
+                VGGT
               </button>
             </div>
           </div>
 
           <div>
             <div className="px-2 mb-2 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              {lecture === 'lec2' ? '02 — Image Formation' : '03 — Camera Calibration'}
+              {lecture === 'lec2'
+                ? '02 — Image Formation'
+                : lecture === 'lec3'
+                  ? '03 — Camera Calibration'
+                  : 'Bonus — Modern 3D Vision'}
             </div>
             <nav className="space-y-1">
               {navItems.map((item) => {
@@ -239,6 +271,9 @@ export default function App() {
             {active === 'l3_pnp' && <PnpLocalizationLab />}
             {active === 'l3_omni' && <OmnidirectionalLab />}
             {active === 'l3_summary' && <Lec3FormulaAndQuiz onOpenLab={selectModule} />}
+
+            {/* Bonus Modern 3D Vision Modules */}
+            {active === 'bonus_vggt' && <VggtLab />}
           </div>
         </main>
       </div>
