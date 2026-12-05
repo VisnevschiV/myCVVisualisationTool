@@ -9,6 +9,7 @@ import {
   Play,
   Pause,
   AlertCircle,
+  GitCompareArrows,
 } from 'lucide-react';
 import { MathTex } from '../../components/MathTex';
 import { SliderControl } from '../../components/SliderControl';
@@ -22,8 +23,9 @@ import {
   projectOrbit,
 } from '../../utils/math3d';
 import { solveDltTsai } from '../../utils/dltSolver';
+import { HomographyParallelLab } from './HomographyParallelLab';
 
-type MainTab = 'tsai' | 'zhang_k' | 'zhang_rt';
+type MainTab = 'tsai' | 'zhang_k' | 'zhang_rt' | 'homog_parallel';
 type ActiveRow = 'a' | 'b' | 'c';
 type CornerId = 'A' | 'B' | 'C' | 'D';
 
@@ -460,8 +462,8 @@ export function DltCalibrationLab() {
         </div>
       </div>
 
-      {/* Clean 3-Tab Switcher matching Goodnotes Pages 41, 42, 43! */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Clean 4-Tab Switcher (Goodnotes Pages 41-43 + Homography Parallelism Exercise!) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => setMainTab('tsai')}
@@ -510,6 +512,23 @@ export function DltCalibrationLab() {
           </div>
           <div className="text-xs text-stone-500 mt-0.5">
             K⁻¹H₂, scale ×5, t₂=(0,0,5)ᵀ, r₁×r₂
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMainTab('homog_parallel')}
+          className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+            mainTab === 'homog_parallel'
+              ? 'bg-[#fffefb] border-[#c2410c] shadow-sm ring-2 ring-[#c2410c]/15'
+              : 'bg-[#f8f4ea] border-[#e2d9c5] text-stone-600 hover:bg-[#fffefb]'
+          }`}
+        >
+          <div className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+            <GitCompareArrows className="w-4 h-4 text-[#c2410c]" /> 4. Parallel Lines &amp; H
+          </div>
+          <div className="text-xs text-stone-500 mt-0.5">
+            When does H keep parallel lines parallel? (h₃₁=h₃₂=0)
           </div>
         </button>
       </div>
@@ -1499,6 +1518,11 @@ export function DltCalibrationLab() {
           />
         </div>
       )}
+
+      {/* =====================================================================
+          TAB 4: WHEN DOES A HOMOGRAPHY H KEEP PARALLEL LINES PARALLEL?
+         ===================================================================== */}
+      {mainTab === 'homog_parallel' && <HomographyParallelLab />}
     </div>
   );
 }
