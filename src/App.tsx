@@ -18,8 +18,12 @@ import {
   NotebookPen,
   Sparkles,
   Map,
+  Lightbulb,
+  SlidersHorizontal,
+  Activity,
 } from 'lucide-react';
 import { SemanticColorLegend } from './components/NotebookPrimitives';
+import { WeeklyQuickRecap } from './modules/WeeklyQuickRecap';
 import { Week1Overview } from './modules/Week1Overview';
 import { ExtrinsicsLab } from './modules/ExtrinsicsLab';
 import { OpticsLab } from './modules/OpticsLab';
@@ -34,12 +38,18 @@ import { ReprojectionLab } from './modules/lec3/ReprojectionLab';
 import { PnpLocalizationLab } from './modules/lec3/PnpLocalizationLab';
 import { OmnidirectionalLab } from './modules/lec3/OmnidirectionalLab';
 import { Lec3FormulaAndQuiz, Lec3ModuleId } from './modules/lec3/Lec3FormulaAndQuiz';
+import { ConvolutionAndFilterPlayground } from './modules/lec4/ConvolutionAndFilterPlayground';
+import { LinearFilteringLab } from './modules/lec4/LinearFilteringLab';
+import { NonlinearFilteringLab } from './modules/lec4/NonlinearFilteringLab';
+import { EdgeAndCannyLab } from './modules/lec4/EdgeAndCannyLab';
+import { Lec4FormulaAndQuiz, Lec4ModuleId } from './modules/lec4/Lec4FormulaAndQuiz';
 import { VggtLab } from './modules/bonus/VggtLab';
 
-type LectureId = 'lec1' | 'lec2' | 'lec3' | 'bonus';
+type LectureId = 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'bonus';
+type RecapModuleId = 'lec1_recap' | 'lec2_recap' | 'lec3_recap' | 'lec4_recap';
 type Lec1ModuleId = 'lec1_overview';
 type BonusModuleId = 'bonus_vggt';
-type AnyModuleId = Lec1ModuleId | ModuleId | Lec3ModuleId | BonusModuleId;
+type AnyModuleId = RecapModuleId | Lec1ModuleId | ModuleId | Lec3ModuleId | Lec4ModuleId | BonusModuleId;
 
 interface NavItem {
   id: AnyModuleId;
@@ -50,6 +60,7 @@ interface NavItem {
 }
 
 const LEC2_ITEMS: NavItem[] = [
+  { id: 'lec2_recap', label: 'Quick Recap (Wk 2)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
   { id: 'extrinsics', label: 'Figure 8: R_CW & T_CW', slides: 'Slides 52, 64–65 • Note p.40', icon: Compass, accent: 'text-[#c2410c]' },
   { id: 'intrinsics', label: 'World ↔ Cam ↔ Pixel & FOV', slides: 'Slides 35–36, 49–68 • Notes', icon: Camera, accent: 'text-[#b45309]' },
   { id: 'distortion', label: 'Radial Distortion', slides: 'Slides 69–73 • Note p.3', icon: ScanEye, accent: 'text-[#7e22ce]' },
@@ -61,6 +72,7 @@ const LEC2_ITEMS: NavItem[] = [
 ];
 
 const LEC3_ITEMS: NavItem[] = [
+  { id: 'lec3_recap', label: 'Quick Recap (Wk 3)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
   { id: 'l3_dlt', label: 'DLT: Tsai & Zhang (H, K, R, t)', slides: 'Slides 5–38 • Notes p.41–43', icon: Grid3x3, accent: 'text-[#15803d]' },
   { id: 'l3_reproj', label: 'Reprojection Error & LM', slides: 'Slides 18–24', icon: Target, accent: 'text-[#c2410c]' },
   { id: 'l3_pnp', label: 'PnP, P3P, EPnP & Z²', slides: 'Slides 40–58, 72', icon: Crosshair, accent: 'text-[#1d4ed8]' },
@@ -69,11 +81,21 @@ const LEC3_ITEMS: NavItem[] = [
 ];
 
 const LEC1_ITEMS: NavItem[] = [
+  { id: 'lec1_recap', label: 'Quick Recap (Wk 1)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
   { id: 'lec1_overview', label: 'Course Roadmap (Wk 1–3)', slides: 'Formation → Calib → PnP', icon: Map, accent: 'text-[#b45309]' },
 ];
 
+const LEC4_ITEMS: NavItem[] = [
+  { id: 'lec4_recap', label: 'Quick Recap (Wk 4)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
+  { id: 'l4_playground', label: 'Convolution & All Filters', slides: 'Slides 13–66 • Live Sandbox', icon: Sparkles, accent: 'text-[#c2410c]' },
+  { id: 'l4_linear', label: '2D Grid, Padding & σ', slides: 'Slides 4–38 • Box & Gaussian', icon: Grid3x3, accent: 'text-[#15803d]' },
+  { id: 'l4_nonlinear', label: 'Median & Bilateral Deep Dive', slides: 'Slides 39–47 • Non-Linear', icon: SlidersHorizontal, accent: 'text-[#7e22ce]' },
+  { id: 'l4_edges', label: 'Edges, LoG & Canny NMS', slides: 'Slides 48–76 • DoG & Canny', icon: Activity, accent: 'text-[#1d4ed8]' },
+  { id: 'l4_summary', label: 'Formulas & Slide 80', slides: 'Cheat Sheet + 13 Checks', icon: BookOpen, accent: 'text-[#b45309]' },
+];
+
 const BONUS_ITEMS: NavItem[] = [
-  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Outside Wk 1–3 Study Path', icon: Sparkles, accent: 'text-[#7e22ce]' },
+  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Outside Wk 1–4 Study Path', icon: Sparkles, accent: 'text-[#7e22ce]' },
 ];
 
 const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: string; defaultMod: AnyModuleId }> = {
@@ -94,6 +116,12 @@ const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: st
     pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/03_camera_calibration.pdf',
     pdfLabel: 'Slides PDF',
     defaultMod: 'l3_dlt',
+  },
+  lec4: {
+    title: 'Week 4 — Image Filtering & Edges',
+    pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/04_filtering.pdf',
+    pdfLabel: 'Slides PDF',
+    defaultMod: 'l4_playground',
   },
   bonus: {
     title: 'Optional Bonus — Modern 3D Vision (VGGT)',
@@ -128,7 +156,9 @@ export default function App() {
         ? LEC2_ITEMS
         : lecture === 'lec3'
           ? LEC3_ITEMS
-          : BONUS_ITEMS;
+          : lecture === 'lec4'
+            ? LEC4_ITEMS
+            : BONUS_ITEMS;
   const meta = LECTURE_META[lecture];
 
   return (
@@ -157,12 +187,40 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            {(lecture === 'lec2' || lecture === 'lec3') && (
+            {(lecture === 'lec1' || lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4') && (
               <button
                 type="button"
-                onClick={() => selectModule(lecture === 'lec2' ? 'formulas' : 'l3_summary')}
+                onClick={() =>
+                  selectModule(
+                    lecture === 'lec1'
+                      ? 'lec1_recap'
+                      : lecture === 'lec2'
+                        ? 'lec2_recap'
+                        : lecture === 'lec3'
+                          ? 'lec3_recap'
+                          : 'lec4_recap',
+                  )
+                }
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                  active === 'lec1_recap' ||
+                  active === 'lec2_recap' ||
+                  active === 'lec3_recap' ||
+                  active === 'lec4_recap'
+                    ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d]'
+                    : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
+                }`}
+              >
+                <Lightbulb className="w-3.5 h-3.5" /> Quick Recap
+              </button>
+            )}
+            {(lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4') && (
+              <button
+                type="button"
+                onClick={() =>
+                  selectModule(lecture === 'lec2' ? 'formulas' : lecture === 'lec3' ? 'l3_summary' : 'l4_summary')
+                }
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                  active === 'formulas' || active === 'l3_summary'
+                  active === 'formulas' || active === 'l3_summary' || active === 'l4_summary'
                     ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
                     : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
                 }`}
@@ -190,45 +248,33 @@ export default function App() {
             mobileMenuOpen ? 'fixed inset-y-16 left-0 z-30 block shadow-xl' : 'hidden'
           } lg:block lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] w-64 shrink-0 border-r border-[#e2d9c5] bg-[#f5f0e4] overflow-y-auto p-4 space-y-5`}
         >
-          {/* Week Tabs like physical notebook dividers (Core Scope: Weeks 1-3) */}
+          {/* Week Tabs like physical notebook dividers (Core Scope: Weeks 1-4) */}
           <div className="space-y-1.5">
             <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              Study Path (Weeks 1–3)
+              Study Path (Weeks 1–4)
             </div>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
-              <button
-                type="button"
-                onClick={() => switchLecture('lec1')}
-                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  lecture === 'lec1'
-                    ? 'bg-[#fffefb] text-stone-900 shadow-sm border border-[#dcd2bc]'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Wk 1
-              </button>
-              <button
-                type="button"
-                onClick={() => switchLecture('lec2')}
-                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  lecture === 'lec2'
-                    ? 'bg-[#fffefb] text-stone-900 shadow-sm border border-[#dcd2bc]'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Wk 2
-              </button>
-              <button
-                type="button"
-                onClick={() => switchLecture('lec3')}
-                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  lecture === 'lec3'
-                    ? 'bg-[#fffefb] text-stone-900 shadow-sm border border-[#dcd2bc]'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Wk 3
-              </button>
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
+              {(
+                [
+                  { id: 'lec1', label: 'Wk 1' },
+                  { id: 'lec2', label: 'Wk 2' },
+                  { id: 'lec3', label: 'Wk 3' },
+                  { id: 'lec4', label: 'Wk 4' },
+                ] as { id: LectureId; label: string }[]
+              ).map((wk) => (
+                <button
+                  key={wk.id}
+                  type="button"
+                  onClick={() => switchLecture(wk.id)}
+                  className={`py-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    lecture === wk.id
+                      ? 'bg-[#fffefb] text-stone-900 shadow-sm border border-[#dcd2bc]'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  {wk.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -240,7 +286,9 @@ export default function App() {
                   ? '02 — Image Formation'
                   : lecture === 'lec3'
                     ? '03 — Camera Calibration'
-                    : 'Optional Bonus'}
+                    : lecture === 'lec4'
+                      ? '04 — Image Filtering'
+                      : 'Optional Bonus'}
             </div>
             <nav className="space-y-1">
               {navItems.map((item) => {
@@ -268,10 +316,10 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Optional Bonus Outside Wk 1-3 Study Path */}
+          {/* Optional Bonus Outside Wk 1-4 Study Path */}
           <div className="pt-4 border-t border-[#e2d9c5] space-y-1.5">
             <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              Outside Wk 1–3 Path
+              Outside Wk 1–4 Path
             </div>
             <button
               type="button"
@@ -299,6 +347,36 @@ export default function App() {
               <SemanticColorLegend />
             </div>
 
+            {/* Plain-English Weekly Quick Recaps (Weeks 1, 2, 3, 4) */}
+            {(active === 'lec1_recap' ||
+              active === 'lec2_recap' ||
+              active === 'lec3_recap' ||
+              active === 'lec4_recap') && (
+              <WeeklyQuickRecap
+                week={
+                  active === 'lec1_recap'
+                    ? 1
+                    : active === 'lec2_recap'
+                      ? 2
+                      : active === 'lec3_recap'
+                        ? 3
+                        : 4
+                }
+                onSelectWeek={(w) => {
+                  const targetLec: LectureId =
+                    w === 1 ? 'lec1' : w === 2 ? 'lec2' : w === 3 ? 'lec3' : 'lec4';
+                  const targetMod: RecapModuleId =
+                    w === 1 ? 'lec1_recap' : w === 2 ? 'lec2_recap' : w === 3 ? 'lec3_recap' : 'lec4_recap';
+                  setLecture(targetLec);
+                  selectModule(targetMod);
+                }}
+                onJump={(lec, modId) => {
+                  setLecture(lec);
+                  selectModule(modId as AnyModuleId);
+                }}
+              />
+            )}
+
             {/* Week 1 Orientation */}
             {active === 'lec1_overview' && (
               <Week1Overview
@@ -325,6 +403,13 @@ export default function App() {
             {active === 'l3_pnp' && <PnpLocalizationLab />}
             {active === 'l3_omni' && <OmnidirectionalLab />}
             {active === 'l3_summary' && <Lec3FormulaAndQuiz onOpenLab={selectModule} />}
+
+            {/* Lecture 04 Modules */}
+            {active === 'l4_playground' && <ConvolutionAndFilterPlayground />}
+            {active === 'l4_linear' && <LinearFilteringLab />}
+            {active === 'l4_nonlinear' && <NonlinearFilteringLab />}
+            {active === 'l4_edges' && <EdgeAndCannyLab />}
+            {active === 'l4_summary' && <Lec4FormulaAndQuiz onOpenLab={selectModule} />}
 
             {/* Bonus Modern 3D Vision Modules */}
             {active === 'bonus_vggt' && <VggtLab />}

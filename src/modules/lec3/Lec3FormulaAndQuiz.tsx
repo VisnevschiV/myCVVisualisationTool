@@ -50,7 +50,7 @@ const L3_FORMULAS: L3Formula[] = [
     slides: 'Slides 44–46',
     examHot: true,
     tex: '\\begin{aligned} s_1^2 &= L_B^2 + L_A^2 - 2 L_B L_A \\cos\\theta_{AB} \\\\ s_2^2 &= L_A^2 + L_C^2 - 2 L_A L_C \\cos\\theta_{AC} \\\\ s_3^2 &= L_B^2 + L_C^2 - 2 L_B L_C \\cos\\theta_{BC} \\end{aligned} \\implies \\sum_{k=0}^{4} G_k x^k = 0 \\;\\left(x = \\frac{L_B}{L_A}\\right)',
-    note: '3 degree-2 equations ⇒ max 8 roots; symmetry ±(L_A, L_B, L_C) leaves ≤ 4 positive solutions. A 4th point disambiguates to the unique pose!',
+    note: '3 degree-2 equations ⇒ max 8 roots; symmetry ±(L_A, L_B, L_C) leaves ≤ 4 positive solutions. A 4th suitable point usually resolves the ambiguity!',
     target: 'l3_pnp',
   },
   {
