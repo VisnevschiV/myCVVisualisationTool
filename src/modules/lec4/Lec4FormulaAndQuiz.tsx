@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BookOpen, GraduationCap, CheckCircle2, ArrowUpRight, Star } from 'lucide-react';
 import { MathTex } from '../../components/MathTex';
 
-export type Lec4ModuleId = 'l4_playground' | 'l4_linear' | 'l4_nonlinear' | 'l4_edges' | 'l4_summary';
+export type Lec4ModuleId = 'l4_playground' | 'l4_linear' | 'l4_nonlinear' | 'l4_edges' | 'l4_medical3d' | 'l4_summary';
 
 interface L4Formula {
   title: string;

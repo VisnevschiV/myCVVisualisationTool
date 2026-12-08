@@ -21,6 +21,7 @@ import {
   Lightbulb,
   SlidersHorizontal,
   Activity,
+  Stethoscope,
 } from 'lucide-react';
 import { SemanticColorLegend } from './components/NotebookPrimitives';
 import { WeeklyQuickRecap } from './modules/WeeklyQuickRecap';
@@ -42,6 +43,7 @@ import { ConvolutionAndFilterPlayground } from './modules/lec4/ConvolutionAndFil
 import { LinearFilteringLab } from './modules/lec4/LinearFilteringLab';
 import { NonlinearFilteringLab } from './modules/lec4/NonlinearFilteringLab';
 import { EdgeAndCannyLab } from './modules/lec4/EdgeAndCannyLab';
+import { Medical3DEdgeLab } from './modules/lec4/Medical3DEdgeLab';
 import { Lec4FormulaAndQuiz, Lec4ModuleId } from './modules/lec4/Lec4FormulaAndQuiz';
 import { VggtLab } from './modules/bonus/VggtLab';
 
@@ -91,6 +93,7 @@ const LEC4_ITEMS: NavItem[] = [
   { id: 'l4_linear', label: '2D Grid, Padding & σ', slides: 'Slides 4–38 • Box & Gaussian', icon: Grid3x3, accent: 'text-[#15803d]' },
   { id: 'l4_nonlinear', label: 'Median & Bilateral Deep Dive', slides: 'Slides 39–47 • Non-Linear', icon: SlidersHorizontal, accent: 'text-[#7e22ce]' },
   { id: 'l4_edges', label: 'Edges, LoG & Canny NMS', slides: 'Slides 48–76 • DoG & Canny', icon: Activity, accent: 'text-[#1d4ed8]' },
+  { id: 'l4_medical3d', label: 'Usage: 3D Medical (CT/MRI)', slides: '3D Bilateral, Pipeline & Speed', icon: Stethoscope, accent: 'text-[#15803d]' },
   { id: 'l4_summary', label: 'Formulas & Slide 80', slides: 'Cheat Sheet + 13 Checks', icon: BookOpen, accent: 'text-[#b45309]' },
 ];
 
@@ -409,6 +412,7 @@ export default function App() {
             {active === 'l4_linear' && <LinearFilteringLab />}
             {active === 'l4_nonlinear' && <NonlinearFilteringLab />}
             {active === 'l4_edges' && <EdgeAndCannyLab />}
+            {active === 'l4_medical3d' && <Medical3DEdgeLab />}
             {active === 'l4_summary' && <Lec4FormulaAndQuiz onOpenLab={selectModule} />}
 
             {/* Bonus Modern 3D Vision Modules */}
