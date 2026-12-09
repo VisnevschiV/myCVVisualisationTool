@@ -22,6 +22,11 @@ import {
   SlidersHorizontal,
   Activity,
   Stethoscope,
+  ScanSearch,
+  Brain,
+  Layers,
+  Zap,
+  Maximize2,
 } from 'lucide-react';
 import { SemanticColorLegend } from './components/NotebookPrimitives';
 import { WeeklyQuickRecap } from './modules/WeeklyQuickRecap';
@@ -45,13 +50,29 @@ import { NonlinearFilteringLab } from './modules/lec4/NonlinearFilteringLab';
 import { EdgeAndCannyLab } from './modules/lec4/EdgeAndCannyLab';
 import { Medical3DEdgeLab } from './modules/lec4/Medical3DEdgeLab';
 import { Lec4FormulaAndQuiz, Lec4ModuleId } from './modules/lec4/Lec4FormulaAndQuiz';
+import { TemplateAndSimilarityLab } from './modules/lec5/TemplateAndSimilarityLab';
+import { LocalFeaturesExamGuide } from './modules/lec5/LocalFeaturesExamGuide';
+import { HarrisCornerLab } from './modules/lec5/HarrisCornerLab';
+import { Lec5FormulaAndQuiz, Lec5ModuleId } from './modules/lec5/Lec5FormulaAndQuiz';
+import { InvarianceAndWarpingLab } from './modules/lec6/InvarianceAndWarpingLab';
+import { SiftAndMatchingLab } from './modules/lec6/SiftAndMatchingLab';
+import { DetectorsDescriptorsZooLab } from './modules/lec6/DetectorsDescriptorsZooLab';
+import { Lec6FormulaAndQuiz, Lec6ModuleId } from './modules/lec6/Lec6FormulaAndQuiz';
 import { VggtLab } from './modules/bonus/VggtLab';
 
-type LectureId = 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'bonus';
-type RecapModuleId = 'lec1_recap' | 'lec2_recap' | 'lec3_recap' | 'lec4_recap';
+type LectureId = 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'lec5' | 'lec6' | 'bonus';
+type RecapModuleId = 'lec1_recap' | 'lec2_recap' | 'lec3_recap' | 'lec4_recap' | 'lec5_recap' | 'lec6_recap';
 type Lec1ModuleId = 'lec1_overview';
 type BonusModuleId = 'bonus_vggt';
-type AnyModuleId = RecapModuleId | Lec1ModuleId | ModuleId | Lec3ModuleId | Lec4ModuleId | BonusModuleId;
+type AnyModuleId =
+  | RecapModuleId
+  | Lec1ModuleId
+  | ModuleId
+  | Lec3ModuleId
+  | Lec4ModuleId
+  | Lec5ModuleId
+  | Lec6ModuleId
+  | BonusModuleId;
 
 interface NavItem {
   id: AnyModuleId;
@@ -97,8 +118,24 @@ const LEC4_ITEMS: NavItem[] = [
   { id: 'l4_summary', label: 'Formulas & Slide 80', slides: 'Cheat Sheet + 13 Checks', icon: BookOpen, accent: 'text-[#b45309]' },
 ];
 
+const LEC5_ITEMS: NavItem[] = [
+  { id: 'lec5_recap', label: 'Quick Recap (Wk 5)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
+  { id: 'l5_similarity', label: '1. Template Matching & Census', slides: 'Slides 4–13 • Filter → ZNCC → XOR', icon: ScanSearch, accent: 'text-[#b45309]' },
+  { id: 'l5_features', label: '2. Handcrafted vs. Learned', slides: 'Slides 14–33 • Corners, Blobs & DL', icon: Brain, accent: 'text-[#7e22ce]' },
+  { id: 'l5_harris', label: '3. Harris & Shi-Tomasi Corners', slides: 'Slides 34–58 • M & Ellipses', icon: Crosshair, accent: 'text-[#1d4ed8]' },
+  { id: 'l5_summary', label: '4. Formulas & Slide 62', slides: 'Cheat Sheet + 12 Checks', icon: BookOpen, accent: 'text-[#15803d]' },
+];
+
+const LEC6_ITEMS: NavItem[] = [
+  { id: 'lec6_recap', label: 'Quick Recap (Wk 6)', slides: 'Plain-English Cheat Sheet', icon: Lightbulb, accent: 'text-[#b45309]' },
+  { id: 'l6_invariance', label: '1. Scale, Rotation & Warping', slides: 'Slides 4–38 • LoG & Bilinear', icon: Maximize2, accent: 'text-[#1d4ed8]' },
+  { id: 'l6_sift', label: '2. SIFT & Lowe 0.8 Ratio', slides: 'Slides 39–72 • 128-D & DoG', icon: Layers, accent: 'text-[#7e22ce]' },
+  { id: 'l6_zoo', label: '3. FAST, ORB, BRISK & DL Zoo', slides: 'Slides 74–84 • Slide 84 Table', icon: Zap, accent: 'text-[#15803d]' },
+  { id: 'l6_summary', label: '4. Formulas & Slide 87', slides: 'Cheat Sheet + 10 Checks', icon: BookOpen, accent: 'text-[#b45309]' },
+];
+
 const BONUS_ITEMS: NavItem[] = [
-  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Outside Wk 1–4 Study Path', icon: Sparkles, accent: 'text-[#7e22ce]' },
+  { id: 'bonus_vggt', label: 'VGGT (CVPR 2025)', slides: 'Outside Wk 1–6 Study Path', icon: Sparkles, accent: 'text-[#7e22ce]' },
 ];
 
 const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: string; defaultMod: AnyModuleId }> = {
@@ -125,6 +162,18 @@ const LECTURE_META: Record<LectureId, { title: string; pdf: string; pdfLabel: st
     pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/04_filtering.pdf',
     pdfLabel: 'Slides PDF',
     defaultMod: 'l4_playground',
+  },
+  lec5: {
+    title: 'Week 5 — Feature Detection (Part 1)',
+    pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/05_feature_detection_1.pdf',
+    pdfLabel: 'Slides PDF',
+    defaultMod: 'l5_similarity',
+  },
+  lec6: {
+    title: 'Week 6 — Feature Detection & Matching (Part 2)',
+    pdf: 'https://rpg.ifi.uzh.ch/docs/teaching/2026/06_feature_detection_2.pdf',
+    pdfLabel: 'Slides PDF',
+    defaultMod: 'l6_invariance',
   },
   bonus: {
     title: 'Optional Bonus — Modern 3D Vision (VGGT)',
@@ -161,7 +210,11 @@ export default function App() {
           ? LEC3_ITEMS
           : lecture === 'lec4'
             ? LEC4_ITEMS
-            : BONUS_ITEMS;
+            : lecture === 'lec5'
+              ? LEC5_ITEMS
+              : lecture === 'lec6'
+                ? LEC6_ITEMS
+                : BONUS_ITEMS;
   const meta = LECTURE_META[lecture];
 
   return (
@@ -190,7 +243,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            {(lecture === 'lec1' || lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4') && (
+            {(lecture === 'lec1' || lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4' || lecture === 'lec5' || lecture === 'lec6') && (
               <button
                 type="button"
                 onClick={() =>
@@ -201,14 +254,20 @@ export default function App() {
                         ? 'lec2_recap'
                         : lecture === 'lec3'
                           ? 'lec3_recap'
-                          : 'lec4_recap',
+                          : lecture === 'lec4'
+                            ? 'lec4_recap'
+                            : lecture === 'lec5'
+                              ? 'lec5_recap'
+                              : 'lec6_recap',
                   )
                 }
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
                   active === 'lec1_recap' ||
                   active === 'lec2_recap' ||
                   active === 'lec3_recap' ||
-                  active === 'lec4_recap'
+                  active === 'lec4_recap' ||
+                  active === 'lec5_recap' ||
+                  active === 'lec6_recap'
                     ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d]'
                     : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
                 }`}
@@ -216,14 +275,28 @@ export default function App() {
                 <Lightbulb className="w-3.5 h-3.5" /> Quick Recap
               </button>
             )}
-            {(lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4') && (
+            {(lecture === 'lec2' || lecture === 'lec3' || lecture === 'lec4' || lecture === 'lec5' || lecture === 'lec6') && (
               <button
                 type="button"
                 onClick={() =>
-                  selectModule(lecture === 'lec2' ? 'formulas' : lecture === 'lec3' ? 'l3_summary' : 'l4_summary')
+                  selectModule(
+                    lecture === 'lec2'
+                      ? 'formulas'
+                      : lecture === 'lec3'
+                        ? 'l3_summary'
+                        : lecture === 'lec4'
+                          ? 'l4_summary'
+                          : lecture === 'lec5'
+                            ? 'l5_summary'
+                            : 'l6_summary',
+                  )
                 }
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                  active === 'formulas' || active === 'l3_summary' || active === 'l4_summary'
+                  active === 'formulas' ||
+                  active === 'l3_summary' ||
+                  active === 'l4_summary' ||
+                  active === 'l5_summary' ||
+                  active === 'l6_summary'
                     ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
                     : 'bg-[#fffefb] border-[#dfd7c6] text-stone-700 hover:bg-[#f5efe2]'
                 }`}
@@ -251,18 +324,20 @@ export default function App() {
             mobileMenuOpen ? 'fixed inset-y-16 left-0 z-30 block shadow-xl' : 'hidden'
           } lg:block lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] w-64 shrink-0 border-r border-[#e2d9c5] bg-[#f5f0e4] overflow-y-auto p-4 space-y-5`}
         >
-          {/* Week Tabs like physical notebook dividers (Core Scope: Weeks 1-4) */}
+          {/* Week Tabs like physical notebook dividers (Core Scope: Weeks 1-6) */}
           <div className="space-y-1.5">
             <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              Study Path (Weeks 1–4)
+              Study Path (Weeks 1–6)
             </div>
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#eae2d0] border border-[#dcd2bc]">
               {(
                 [
-                  { id: 'lec1', label: 'Wk 1' },
-                  { id: 'lec2', label: 'Wk 2' },
-                  { id: 'lec3', label: 'Wk 3' },
-                  { id: 'lec4', label: 'Wk 4' },
+                  { id: 'lec1', label: 'W1' },
+                  { id: 'lec2', label: 'W2' },
+                  { id: 'lec3', label: 'W3' },
+                  { id: 'lec4', label: 'W4' },
+                  { id: 'lec5', label: 'W5' },
+                  { id: 'lec6', label: 'W6' },
                 ] as { id: LectureId; label: string }[]
               ).map((wk) => (
                 <button
@@ -291,7 +366,11 @@ export default function App() {
                     ? '03 — Camera Calibration'
                     : lecture === 'lec4'
                       ? '04 — Image Filtering'
-                      : 'Optional Bonus'}
+                      : lecture === 'lec5'
+                        ? '05 — Feature Detection 1'
+                        : lecture === 'lec6'
+                          ? '06 — Feature Detection 2'
+                          : 'Optional Bonus'}
             </div>
             <nav className="space-y-1">
               {navItems.map((item) => {
@@ -319,10 +398,10 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Optional Bonus Outside Wk 1-4 Study Path */}
+          {/* Optional Bonus Outside Wk 1-6 Study Path */}
           <div className="pt-4 border-t border-[#e2d9c5] space-y-1.5">
             <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-stone-500">
-              Outside Wk 1–4 Path
+              Outside Wk 1–6 Path
             </div>
             <button
               type="button"
@@ -350,11 +429,13 @@ export default function App() {
               <SemanticColorLegend />
             </div>
 
-            {/* Plain-English Weekly Quick Recaps (Weeks 1, 2, 3, 4) */}
+            {/* Plain-English Weekly Quick Recaps (Weeks 1–6) */}
             {(active === 'lec1_recap' ||
               active === 'lec2_recap' ||
               active === 'lec3_recap' ||
-              active === 'lec4_recap') && (
+              active === 'lec4_recap' ||
+              active === 'lec5_recap' ||
+              active === 'lec6_recap') && (
               <WeeklyQuickRecap
                 week={
                   active === 'lec1_recap'
@@ -363,13 +444,27 @@ export default function App() {
                       ? 2
                       : active === 'lec3_recap'
                         ? 3
-                        : 4
+                        : active === 'lec4_recap'
+                          ? 4
+                          : active === 'lec5_recap'
+                            ? 5
+                            : 6
                 }
                 onSelectWeek={(w) => {
                   const targetLec: LectureId =
-                    w === 1 ? 'lec1' : w === 2 ? 'lec2' : w === 3 ? 'lec3' : 'lec4';
+                    w === 1 ? 'lec1' : w === 2 ? 'lec2' : w === 3 ? 'lec3' : w === 4 ? 'lec4' : w === 5 ? 'lec5' : 'lec6';
                   const targetMod: RecapModuleId =
-                    w === 1 ? 'lec1_recap' : w === 2 ? 'lec2_recap' : w === 3 ? 'lec3_recap' : 'lec4_recap';
+                    w === 1
+                      ? 'lec1_recap'
+                      : w === 2
+                        ? 'lec2_recap'
+                        : w === 3
+                          ? 'lec3_recap'
+                          : w === 4
+                            ? 'lec4_recap'
+                            : w === 5
+                              ? 'lec5_recap'
+                              : 'lec6_recap';
                   setLecture(targetLec);
                   selectModule(targetMod);
                 }}
@@ -414,6 +509,18 @@ export default function App() {
             {active === 'l4_edges' && <EdgeAndCannyLab />}
             {active === 'l4_medical3d' && <Medical3DEdgeLab />}
             {active === 'l4_summary' && <Lec4FormulaAndQuiz onOpenLab={selectModule} />}
+
+            {/* Lecture 05 Modules */}
+            {active === 'l5_similarity' && <TemplateAndSimilarityLab />}
+            {active === 'l5_features' && <LocalFeaturesExamGuide />}
+            {active === 'l5_harris' && <HarrisCornerLab />}
+            {active === 'l5_summary' && <Lec5FormulaAndQuiz onOpenLab={selectModule} />}
+
+            {/* Lecture 06 Modules */}
+            {active === 'l6_invariance' && <InvarianceAndWarpingLab />}
+            {active === 'l6_sift' && <SiftAndMatchingLab />}
+            {active === 'l6_zoo' && <DetectorsDescriptorsZooLab />}
+            {active === 'l6_summary' && <Lec6FormulaAndQuiz onOpenLab={selectModule} />}
 
             {/* Bonus Modern 3D Vision Modules */}
             {active === 'bonus_vggt' && <VggtLab />}
