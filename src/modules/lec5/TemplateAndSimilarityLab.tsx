@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { MathTex } from '../../components/MathTex';
 import { SliderControl } from '../../components/SliderControl';
-import { WorkedExampleBox } from '../../components/NotebookPrimitives';
+import { ExpandableDerivation, WorkedExampleBox } from '../../components/NotebookPrimitives';
 
 type SimTab = 'template_filter' | 'metrics_cost' | 'census_hamming';
 type SceneDistortion = 'clean' | 'brighter' | 'rotated' | 'clutter';
@@ -316,7 +316,11 @@ export function TemplateAndSimilarityLab() {
       </div>
 
       {/* 3-Step Course Progression Tabs */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="subpage-tab-tray space-y-2">
+        <div className="px-1 text-[10px] font-extrabold uppercase tracking-wider text-stone-600">
+          3-Step Lab Tabs (Click Any Step to Open):
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => setTab('template_filter')}
@@ -367,6 +371,7 @@ export function TemplateAndSimilarityLab() {
             Slide 13 step-by-step: bits, XOR, zero divisions &amp; nonlinear lighting!
           </div>
         </button>
+        </div>
       </div>
 
       {/* =====================================================================
@@ -788,6 +793,184 @@ export function TemplateAndSimilarityLab() {
                 </div>
               ))}
             </div>
+
+            {/* ================================================================= */}
+            {/* PROFESSOR'S EXAM DEEP DIVE: EVERYTHING IMPORTANT ABOUT SSD & ZNCC */}
+            {/* ================================================================= */}
+            <div className="rounded-2xl border-2 border-[#93c5fd] bg-[#f4f8ff] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1d4ed8]">
+                    Exam Deep Dive • Why the Professor Emphasizes SSD &amp; ZNCC Throughout VAMR
+                  </div>
+                  <h4 className="text-base font-extrabold text-stone-900 mt-0.5">
+                    Algebraic Link, Geometric Meaning, Edge Cases &amp; Where They Return Later
+                  </h4>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-[#dbeafe] border border-[#93c5fd] text-[#1d4ed8] text-[10.5px] font-bold">
+                  Slides 10–12 + Slide 62 Q3 &amp; Q4
+                </span>
+              </div>
+
+              {/* 1. Algebraic Bridge: SSD <-> Cross-Correlation */}
+              <div className="rounded-xl bg-[#fffefb] border border-[#bfdbfe] p-4 space-y-2 text-xs">
+                <div className="font-extrabold text-[#1d4ed8]">
+                  1. The Exact Algebraic Identity Linking SSD and Cross-Correlation!
+                </div>
+                <div className="overflow-x-auto py-1">
+                  <MathTex
+                    display
+                    tex="\mathrm{SSD}(H, F) = \sum (H - F)^2 = \underbrace{\sum H^2}_{\|H\|^2\text{ (constant)}} + \underbrace{\sum F^2}_{\|F\|^2\text{ (local brightness energy!)}} - \;2\,\underbrace{\sum H \cdot F}_{\text{Cross-Correlation }\langle H, F\rangle}"
+                  />
+                </div>
+                <p className="text-stone-700 leading-relaxed">
+                  <strong>Why this identity matters on the exam:</strong> Raw cross-correlation only maximizes{' '}
+                  <MathTex tex="\langle H, F\rangle" />, completely ignoring <MathTex tex="\|F\|^2" /> — so a bright white wall scores higher than the real template!{' '}
+                  <strong>SSD</strong> fixes this by including <MathTex tex="\|F\|^2" /> (penalizing overly bright regions), while{' '}
+                  <strong>NCC / ZNCC</strong> fixes it by dividing by <MathTex tex="\|H\|\|F\|" /> (measuring only the angle <MathTex tex="\cos\theta" />)!
+                </p>
+              </div>
+
+              {/* 2. Complete Invariance & Trap Comparison Table */}
+              <div className="overflow-x-auto rounded-xl border border-[#bfdbfe]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#dbeafe] border-b border-[#93c5fd] text-[#1e3a8a]">
+                      <th className="py-2 px-3 font-extrabold">Metric</th>
+                      <th className="py-2 px-2.5 font-extrabold">Range (Best)</th>
+                      <th className="py-2 px-2.5 font-extrabold text-center">Shift (+β)</th>
+                      <th className="py-2 px-2.5 font-extrabold text-center">Scale (α&gt;0)</th>
+                      <th className="py-2 px-2.5 font-extrabold text-center">Invert (α&lt;0)</th>
+                      <th className="py-2 px-3 font-extrabold">Key Exam Property / Trap</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e2e8f0] bg-[#fffefb] text-stone-800">
+                    <tr>
+                      <td className="py-2 px-3 font-extrabold">SSD</td>
+                      <td className="py-2 px-2.5 font-mono">[0, ∞) → 0</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-3">Squared Euclidean distance ‖H−F‖²; smooth &amp; differentiable → powers <strong>Harris, Lucas-Kanade VO &amp; Stereo</strong>!</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 px-3 font-extrabold">ZSSD</td>
+                      <td className="py-2 px-2.5 font-mono">[0, ∞) → 0</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#15803d]">✓</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-3">Mean subtraction kills +β, <strong>but contrast α still scales error by (1−α)²</strong>!</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 px-3 font-extrabold">NCC</td>
+                      <td className="py-2 px-2.5 font-mono">[−1, +1] → +1</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#be123c]">✗</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#15803d]">✓</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#b45309]">Flips −1</td>
+                      <td className="py-2 px-3">Cosine of angle cos θ = ⟨H,F⟩/(‖H‖‖F‖); +β tilts the vector so NCC ≠ 1!</td>
+                    </tr>
+                    <tr className="bg-[#dcfce7]/45">
+                      <td className="py-2 px-3 font-extrabold text-[#15803d]">ZNCC ★</td>
+                      <td className="py-2 px-2.5 font-mono font-bold">[−1, +1] → +1</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#15803d]">✓</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#15803d]">✓</td>
+                      <td className="py-2 px-2.5 text-center font-bold text-[#b45309]">Flips −1</td>
+                      <td className="py-2 px-3"><strong>Full affine invariant</strong> I′=αI+β (α&gt;0)! <strong>Trap:</strong> divides by 0 on flat patches (σ=0) &amp; costly (2 passes + sqrt + div)!</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 3. Critical Edge Cases + Where SSD/ZNCC Return in VAMR */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-xl bg-[#fff1f2] border border-[#fda4af] p-3 space-y-1">
+                  <div className="font-extrabold text-[#be123c]">Trap 1: ZNCC Flat-Patch 0/0!</div>
+                  <p className="text-stone-700 leading-relaxed">
+                    On a constant patch (e.g. uniform sky), <MathTex tex="F - \mu_F = 0" /> everywhere → denominator{' '}
+                    <MathTex tex="\|\tilde{F}\| = 0" /> → <strong>division by zero!</strong> Always add a tiny <MathTex tex="\epsilon" /> or reject low-variance patches.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#fffcf2] border border-[#fcd34d] p-3 space-y-1">
+                  <div className="font-extrabold text-[#b45309]">Trap 2: Contrast Inversion (α &lt; 0)</div>
+                  <p className="text-stone-700 leading-relaxed">
+                    If <MathTex tex="F = -\alpha H + \beta" /> (photo negative, e.g. thermal/IR),{' '}
+                    <MathTex tex="\mathrm{ZNCC} = \frac{-\alpha}{|\alpha|} = \mathbf{-1.0}" /> (perfect anti-correlation!). Taking <MathTex tex="|\mathrm{ZNCC}|" /> catches inverted contrast too.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#f4fbf6] border border-[#86efac] p-3 space-y-1">
+                  <div className="font-extrabold text-[#15803d]">Why SSD Keeps Coming Back!</div>
+                  <p className="text-stone-700 leading-relaxed">
+                    Even though ZNCC handles lighting better, <strong>SSD is a clean quadratic</strong>: its 1st-order Taylor expansion gives{' '}
+                    <strong>Harris’s matrix M</strong>, <strong>Lucas-Kanade optical flow</strong>, and <strong>Direct SLAM</strong>!
+                  </p>
+                </div>
+              </div>
+
+              {/* Expandable Exact Proof */}
+              <ExpandableDerivation title="Algebraic Proof: Why ZNCC = +1 Under I′ = αI + β (α > 0) While ZSSD Fails">
+                <p>
+                  Suppose <MathTex tex="F = \alpha H + \beta" /> with <MathTex tex="\alpha > 0" />. Its patch mean is{' '}
+                  <MathTex tex="\mu_F = \alpha \mu_H + \beta" />. Subtracting the mean cancels <MathTex tex="+\beta" />:
+                </p>
+                <MathTex display tex="\tilde{F} = F - \mu_F = (\alpha H + \beta) - (\alpha \mu_H + \beta) = \alpha (H - \mu_H) = \alpha \tilde{H}" />
+                <p>
+                  Now plug <MathTex tex="\tilde{F} = \alpha\tilde{H}" /> into <strong>ZSSD</strong> vs. <strong>ZNCC</strong>:
+                </p>
+                <MathTex
+                  display
+                  tex="\mathrm{ZSSD} = \sum (\tilde{H} - \alpha \tilde{H})^2 = (1 - \alpha)^2 \|\tilde{H}\|^2 \neq 0 \quad (\text{fails whenever } \alpha \neq 1!)"
+                />
+                <MathTex
+                  display
+                  tex="\mathrm{ZNCC} = \frac{\langle \tilde{H}, \alpha\tilde{H}\rangle}{\|\tilde{H}\| \cdot \|\alpha\tilde{H}\|} = \frac{\alpha \|\tilde{H}\|^2}{|\alpha|\,\|\tilde{H}\|^2} = \frac{\alpha}{|\alpha|} = \begin{cases}+1 & \alpha > 0 \\ -1 & \alpha < 0\end{cases}"
+                />
+              </ExpandableDerivation>
+            </div>
+
+            {/* Worked Hand-Calculation Example for Exam Practice */}
+            <WorkedExampleBox
+              title="Exam Hand-Calculation Practice: SSD vs. ZSSD vs. NCC vs. ZNCC"
+              defaultStepByStep
+              knowns={
+                <p>
+                  4-pixel template <MathTex tex="H = [10, 20, 30, 40]" /> and illuminated patch{' '}
+                  <MathTex tex="F = 2H + 15 = [35, 55, 75, 95]" /> (so <MathTex tex="\alpha = 2,\; \beta = 15" />).
+                  Means: <MathTex tex="\mu_H = 25,\; \mu_F = 65" />. Centered vectors:{' '}
+                  <MathTex tex="\tilde{H} = [-15,-5,5,15]" /> and <MathTex tex="\tilde{F} = [-30,-10,10,30] = 2\tilde{H}" />.
+                </p>
+              }
+              formula={
+                <p>
+                  <MathTex tex="\mathrm{SSD}=\sum(H-F)^2" />,{' '}
+                  <MathTex tex="\mathrm{ZSSD}=\sum(\tilde{H}-\tilde{F})^2" />,{' '}
+                  <MathTex tex="\mathrm{NCC}=\frac{\langle H,F\rangle}{\|H\|\|F\|}" />,{' '}
+                  <MathTex tex="\mathrm{ZNCC}=\frac{\langle \tilde{H},\tilde{F}\rangle}{\|\tilde{H}\|\|\tilde{F}\|}" />.
+                </p>
+              }
+              substitution={
+                <div className="space-y-1">
+                  <div>
+                    • <MathTex tex="\mathrm{SSD} = 25^2 + 35^2 + 45^2 + 55^2 = 625 + 1225 + 2025 + 3025 = \mathbf{6900}" />
+                  </div>
+                  <div>
+                    • <MathTex tex="\mathrm{ZSSD} = 15^2 + 5^2 + (-5)^2 + (-15)^2 = \mathbf{500}" /> (notice <MathTex tex="(1-2)^2 \cdot 500 = 500" />!)
+                  </div>
+                  <div>
+                    • <MathTex tex="\mathrm{NCC} = \frac{350+1100+2250+3800}{\sqrt{3000}\sqrt{18900}} = \frac{7500}{7529.94} \approx \mathbf{0.996}" /> (NOT 1.0!)
+                  </div>
+                  <div>
+                    • <MathTex tex="\mathrm{ZNCC} = \frac{450+50+50+450}{\sqrt{500}\sqrt{2000}} = \frac{1000}{1000} = \mathbf{+1.000}" /> ✓
+                  </div>
+                </div>
+              }
+              check={
+                <p>
+                  <strong>Exam Takeaway:</strong> Under affine lighting <MathTex tex="F = 2H + 15" />, SSD explodes (6900), ZSSD STILL fails (500 because{' '}
+                  <MathTex tex="\alpha \neq 1" />), NCC slips below 1.0 (0.996 because <MathTex tex="\beta \neq 0" />), and ONLY{' '}
+                  <strong>ZNCC</strong> hits the exact <strong>+1.000</strong> match!
+                </p>
+              }
+            />
 
             <div className="flex justify-end">
               <button

@@ -175,8 +175,9 @@ const EXAM_SCENARIOS = [
   },
 ];
 
-export function DetectorsDescriptorsZooLab() {
-  const [tab, setTab] = useState<ZooTab>('fast');
+export function DetectorsDescriptorsZooLab({ lockedTab }: { lockedTab?: ZooTab } = {}) {
+  const [internalTab, setTab] = useState<ZooTab>(lockedTab ?? 'fast');
+  const tab = lockedTab ?? internalTab;
 
   // --- Tab 1: FAST 16-pixel Ring Simulator ---
   const [centerVal, setCenterVal] = useState(FAST_PRESETS.corner.center);
@@ -234,8 +235,8 @@ export function DetectorsDescriptorsZooLab() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="paper-card rounded-2xl p-6 space-y-4">
+      {/* Header (hidden when embedded with lockedTab inside a thematic section) */}
+      {!lockedTab && <div className="paper-card rounded-2xl p-6 space-y-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#dcfce7] border border-[#86efac] text-[#15803d] text-[11px] font-bold mb-2">
             Lecture 06 • Slides 74–84 (Classic, Binary &amp; Deep-Learned Features)
@@ -276,7 +277,7 @@ export function DetectorsDescriptorsZooLab() {
             Part B: SURF, BRIEF, ORB, BRISK, FREAK, LIFT, SuperPoint &amp; Slide 84 Table
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* ================================================================= */}
       {/* PART A: INTERACTIVE FAST 16-PIXEL RING SIMULATOR (Slide 75)       */}
@@ -744,7 +745,7 @@ export function DetectorsDescriptorsZooLab() {
                 <div className="rounded-lg bg-[#fffefb] border border-[#bfdbfe] p-2.5 text-[11px] text-stone-700">
                   <strong className="text-[#c2410c]">Slide 83 Exact Trade-Off (Exam Must-Know!):</strong>
                   <ul className="list-disc pl-4 mt-1 space-y-0.5">
-                    <li>Detector localization is <strong>slightly LESS accurate</strong> than SIFT/LIFT (`++` vs `+++`/`++++`).</li>
+                    <li>Detector localization is <strong>slightly LESS accurate</strong> than SIFT/LIFT (<code className="font-mono font-bold">++</code> vs. <code className="font-mono font-bold">+++</code>/<code className="font-mono font-bold">++++</code>).</li>
                     <li>Descriptor <strong>OUTPERFORMS both SIFT and LIFT</strong>!</li>
                     <li><strong>Slower</strong> than SIFT/LIFT on CPU (needs GPU for real-time).</li>
                   </ul>

@@ -39,6 +39,82 @@
   border: 1px solid #e6decb;
 }
 
+/* ==========================================================================
+   Unified Tactile Button & Sub-Page Tab Visual System
+   Makes ALL clickable buttons & page tabs stand out unmistakably from
+   static cards/badges while preserving the warm notebook palette.
+   ========================================================================== */
+@layer components {
+  /* Tactile 3D keycap feel for standard interactive buttons */
+  main button:not(.aspect-square):not(.no-btn-chrome),
+  header button {
+    cursor: pointer;
+    box-shadow:
+      0 2px 0 rgba(92, 74, 48, 0.24),
+      0 1px 3px rgba(28, 25, 23, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  main button:not(.aspect-square):not(.no-btn-chrome):hover:not(:disabled),
+  header button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      0 3px 0 rgba(29, 78, 216, 0.34),
+      0 5px 12px rgba(29, 78, 216, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  main button:not(.aspect-square):not(.no-btn-chrome):active:not(:disabled),
+  header button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 0 0 rgba(29, 78, 216, 0.2);
+  }
+
+  button:focus-visible {
+    outline: 2.5px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+
+  /* Sidebar page buttons: unmistakable bookmark tab hover + active bar */
+  aside nav button {
+    cursor: pointer;
+    border-color: rgba(198, 184, 155, 0.55);
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  aside nav button:hover {
+    transform: translateX(2px);
+    border-color: #93c5fd;
+    box-shadow: 0 2px 6px rgba(29, 78, 216, 0.1);
+  }
+
+  aside nav button[data-active='true'] {
+    border-color: #1d4ed8;
+    box-shadow:
+      inset 4px 0 0 #1d4ed8,
+      0 2px 6px rgba(29, 78, 216, 0.12);
+  }
+
+  /* Recessed tray for in-page sub-topic tab bars so sub-pages are impossible to miss */
+  .subpage-tab-tray {
+    background-color: #ede6d6;
+    border: 1.5px solid #cbbca0;
+    border-radius: 0.95rem;
+    padding: 0.5rem;
+    box-shadow: inset 0 1px 3px rgba(68, 56, 36, 0.1);
+  }
+}
+
 /* Semantic Color Utility Tokens matching Goodnotes Checklist */
 /* World = Green (#15803d), Camera = Blue (#1d4ed8), Image = Purple (#7e22ce), Intrinsics K = Amber (#b45309), Translation t = Orange (#c2410c) */
 

@@ -12,12 +12,12 @@ import {
 } from 'lucide-react';
 import { MathTex } from '../components/MathTex';
 
-export type RecapWeek = 1 | 2 | 3 | 4 | 5 | 6;
+export type RecapWeek = 1 | 2 | 3 | 4 | 56;
 
 interface WeeklyQuickRecapProps {
   week: RecapWeek;
   onSelectWeek: (w: RecapWeek) => void;
-  onJump: (lecture: 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'lec5' | 'lec6', moduleId: string) => void;
+  onJump: (lecture: 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'lec56', moduleId: string) => void;
 }
 
 interface DecisionRow {
@@ -26,7 +26,7 @@ interface DecisionRow {
   giveIt: string;
   getBack: string;
   accent: 'world' | 'camera' | 'image' | 'intrinsics' | 'translation';
-  jumpTo?: { lec: 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'lec5' | 'lec6'; mod: string; label: string };
+  jumpTo?: { lec: 'lec1' | 'lec2' | 'lec3' | 'lec4' | 'lec56'; mod: string; label: string };
 }
 
 interface MixupItem {
@@ -74,16 +74,16 @@ export function WeeklyQuickRecap({ week, onSelectWeek, onJump }: WeeklyQuickReca
               Plain-English Cheat Sheet • No Scary Math Walls
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-              Week {week} Quick Recap — Explained Simply
+              {week === 56 ? 'Weeks 5–6 Quick Recap — Local Features (Combined)' : `Week ${week} Quick Recap — Explained Simply`}
             </h2>
             <p className="text-sm text-stone-600 max-w-2xl leading-relaxed">
               The core ideas, <strong>“If you need X → use Y”</strong> rules, and the exact mix-ups people trip over — written like a friend explaining it over coffee.
             </p>
           </div>
 
-          {/* Fast Switch Between Week 1 / 2 / 3 / 4 / 5 / 6 Recaps */}
+          {/* Fast Switch Between Week 1 / 2 / 3 / 4 / Wks 5-6 Recaps */}
           <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#efe8d8] border border-[#dcd2bc] gap-1">
-            {([1, 2, 3, 4, 5, 6] as RecapWeek[]).map((w) => (
+            {([1, 2, 3, 4, 56] as RecapWeek[]).map((w) => (
               <button
                 key={w}
                 type="button"
@@ -94,7 +94,7 @@ export function WeeklyQuickRecap({ week, onSelectWeek, onJump }: WeeklyQuickReca
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Week {w}
+                {w === 56 ? 'Wks 5–6' : `Week ${w}`}
               </button>
             ))}
           </div>
@@ -105,8 +105,7 @@ export function WeeklyQuickRecap({ week, onSelectWeek, onJump }: WeeklyQuickReca
       {week === 2 && <Week2RecapBody onJump={onJump} />}
       {week === 3 && <Week3RecapBody onJump={onJump} />}
       {week === 4 && <Week4RecapBody onJump={onJump} />}
-      {week === 5 && <Week5RecapBody onJump={onJump} />}
-      {week === 6 && <Week6RecapBody onJump={onJump} />}
+      {week === 56 && <Week56RecapBody onJump={onJump} />}
     </div>
   );
 }
@@ -897,198 +896,49 @@ function Week4RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] })
 }
 
 /* ============================================================================
-   WEEK 5 — PLAIN ENGLISH RECAP (Point Feature Detection & Matching — Part 1)
+   WEEKS 5–6 COMBINED — PLAIN ENGLISH RECAP (Pre-Processing, Corners, Blobs, Learned, Matching)
    ============================================================================ */
-function Week5RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] }) {
+function Week56RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] }) {
   const decisions: DecisionRow[] = [
     {
-      goal: 'I want to compare two patches when brightness & contrast changed (I′ = αI + β)',
-      useWhat: 'ZNCC (Zero-Mean Normalized Cross-Correlation)',
-      giveIt: 'Subtract each patch’s mean (kills +β), then take the cosine angle between unit vectors (kills ×α)!',
-      getBack: 'Score in [−1, +1] where +1 = perfect match! (Note: ZSSD & ZSAD only handle +β, NOT ×α!)',
+      goal: 'I need to compare patches under brightness/contrast shifts (I′=αI+β) or nonlinear lighting',
+      useWhat: 'ZNCC (affine) or Census + Hamming XOR (monotonic nonlinear)',
+      giveIt: 'Zero-mean normalized vectors for ZNCC; [neighbor ≥ center] bits for Census.',
+      getBack: 'ZNCC ∈ [−1,+1] survives α & β (ZSSD/ZSAD only survive +β!). Census needs zero floats/divisions!',
       accent: 'intrinsics',
-      jumpTo: { lec: 'lec5', mod: 'l5_similarity', label: 'Stress-Test Metrics Live' },
+      jumpTo: { lec: 'lec56', mod: 'f_prep', label: '1. Pre-Processing & Census' },
     },
     {
-      goal: 'I need super-fast hardware matching (GPU/FPGA) that survives nonlinear lighting',
-      useWhat: 'Census Transform + Hamming Distance (XOR)',
-      giveIt: 'Compare every neighbor against the center pixel (1 if ≥ center, else 0) → w²−1 bit string.',
-      getBack: 'Compare two bit strings by counting 1s in XOR! Zero square roots/divisions, invariant to monotonic nonlinear lighting!',
-      accent: 'image',
-      jumpTo: { lec: 'lec5', mod: 'l5_similarity', label: 'Try Slide 13 Census Lab' },
-    },
-    {
-      goal: 'I need fast corner detection without computing expensive eigenvalues at every pixel',
-      useWhat: 'Harris Corner Detector (1988)',
-      giveIt: 'Structure tensor M = [[ΣI_x², ΣI_xI_y], [ΣI_xI_y, ΣI_y²]] + sensitivity k ∈ [0.04, 0.15].',
-      getBack: 'R = det(M) − k·trace²(M) → huge positive ONLY at corners, negative on edges, ~0 on flat patches!',
-      accent: 'camera',
-      jumpTo: { lec: 'lec5', mod: 'l5_harris', label: 'Open Harris & Ellipse Lab' },
-    },
-    {
-      goal: 'I want slightly cleaner, sharper corner localization than Harris (and can afford eigenvalues)',
-      useWhat: 'Shi-Tomasi Detector (1994 · “Good Features to Track”)',
-      giveIt: 'The two eigenvalues λ₁, λ₂ of M.',
-      getBack: 'R = min(λ₁, λ₂) > T — sharper peaks on checkerboards & cleaner rectangular corner boundary!',
+      goal: 'I need the sharpest pixel localization (++++) & fastest CPU speed for short-baseline VO',
+      useWhat: 'Corners: Harris / Shi-Tomasi / FAST (+ ORB / BRISK / FREAK)',
+      giveIt: '2nd-moment matrix M (Harris/Shi-Tomasi) or 16-pixel Bresenham ring (FAST <3 ms!).',
+      getBack: 'Pinpoint pixel corners (++++) — pair with ORB/BRISK/FREAK for fast binary Hamming matching!',
       accent: 'world',
-      jumpTo: { lec: 'lec5', mod: 'l5_harris', label: 'Compare Harris vs. Shi-Tomasi' },
-    },
-  ];
-
-  const mixups: MixupItem[] = [
-    {
-      wrong: '“ZSSD and ZSAD are invariant to affine illumination changes I′ = αI + β.”',
-      right: (
-        <>
-          <strong>No!</strong> Subtracting the mean kills additive shift <MathTex tex="+\beta" />, but multiplicative contrast{' '}
-          <MathTex tex="\alpha" /> still scales ZSSD by <MathTex tex="\alpha^2" /> and ZSAD by <MathTex tex="|\alpha|" />!{' '}
-          Only <strong>ZNCC</strong> is invariant to full affine <MathTex tex="I' = \alpha I + \beta" /> (and{' '}
-          <strong>Census</strong> handles monotonic nonlinear changes!).
-        </>
-      ),
+      jumpTo: { lec: 'lec56', mod: 'f_corners', label: '2. Corners Lab' },
     },
     {
-      wrong: '“In M = [[ΣI_x², ΣI_xI_y], [ΣI_xI_y, ΣI_y²]], you do matrix multiplication of I_x and I_y.”',
-      right: (
-        <>
-          <strong>Slide 39 Red Warning!</strong> They are <strong>pixel-wise products</strong> summed (convolved with a Box or
-          Gaussian window) over the patch — NOT matrix products!
-        </>
-      ),
-    },
-    {
-      wrong: '“Harris corners are invariant to both rotation and zoom (scale).”',
-      right: (
-        <>
-          <strong>Rotation YES ✓, Scale NO ✗!</strong> Rotating a patch just spins the SSD ellipse while keeping{' '}
-          <MathTex tex="\lambda_1, \lambda_2" /> identical. Zooming in by <MathTex tex="2\times" /> turns a corner inside a fixed
-          window into a straight edge — repeatability plunges to <strong>~18%</strong> (Slide 57)!
-        </>
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      {/* 1-Sentence Big Picture */}
-      <div className="rounded-2xl border border-[#93c5fd] bg-[#f4f8ff] p-5 space-y-3">
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1d4ed8]">
-          The 1-Sentence Big Picture — Why Corners?
-        </div>
-        <p className="text-base font-bold text-stone-900 leading-snug">
-          To track camera motion (Visual Odometry) or stitch panoramas, matching flat sky or straight edges is ambiguous —
-          so we detect <strong>distinctive, repeatable corners</strong> (where shifting in <em>any</em> direction changes the image!) and match their patches!
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
-          <div className="rounded-xl bg-[#fffefb] border border-[#e5decb] p-3.5 space-y-1">
-            <div className="font-extrabold text-stone-800">1. Flat Patch (👎 Bad)</div>
-            <p className="text-stone-600">Shift window any direction → looks identical (<MathTex tex="\lambda_1, \lambda_2" /> both tiny). Impossible to localize!</p>
-          </div>
-          <div className="rounded-xl bg-[#fff8f1] border border-[#fdba74] p-3.5 space-y-1">
-            <div className="font-extrabold text-[#c2410c]">2. Straight Edge (👎 Ambiguous)</div>
-            <p className="text-stone-600">Slides freely along the edge (<MathTex tex="\lambda_1 \gg \lambda_2 \approx 0" />). You know across-edge, not along-edge!</p>
-          </div>
-          <div className="rounded-xl bg-[#eef8f0] border-2 border-[#15803d] p-3.5 space-y-1">
-            <div className="font-extrabold text-[#15803d]">3. Corner (👍 Gold!)</div>
-            <p className="text-stone-700">Changes sharply in <strong>EVERY</strong> direction (<MathTex tex="\lambda_1, \lambda_2" /> BOTH large!). Locked to 1 unique spot!</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Official Slide 60 Summary Checklist */}
-      <div className="paper-card rounded-2xl p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-            Slide 60 Summary Checklist · Things to Remember (Plain English)
-          </div>
-          <span className="text-[11px] font-semibold text-stone-500">
-            Matches Lecture 05 Slide 60 1-for-1
-          </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-          {[
-            { num: '1', title: 'Filters as templates', plain: 'Use cross-correlation (no 180° flip) to find an exact template H in image I — breaks if scale, angle, lighting, or background change.', mod: 'l5_similarity' },
-            { num: '2', title: 'Correlation as scalar product', plain: 'Treat patches as n-D vectors: ⟨H,F⟩ = ‖H‖‖F‖ cos θ. NCC measures the angle cos θ; SSD measures tip distance ‖H−F‖².', mod: 'l5_similarity' },
-            { num: '3', title: 'Similarity metrics (NCC/ZNCC, SSD, SAD, Census)', plain: 'ZNCC survives affine I′=αI+β. ZSSD/ZSAD survive +β only. Census + Hamming XOR survives monotonic nonlinear lighting with zero floats/divisions!', mod: 'l5_similarity' },
-            { num: '4', title: 'Repeatability, Distinctiveness & Handcrafted vs. Learned', plain: 'Detector = Repeatable; Descriptor = Distinctive. Handcrafted Corners (Harris/FAST) = sharp localization, fast CPU, no scale invariance. Blobs (SIFT/DoG) = scale invariant, slightly softer localization. Learned (SuperPoint/LIFT) = best for day/night & extreme viewpoint, needs GPU.', mod: 'l5_features' },
-            { num: '5', title: 'Moravec → Harris & Shi-Tomasi', plain: 'Taylor-expand Moravec SSD into [Δx,Δy]M[Δx,Δy]ᵀ! Shi-Tomasi checks min(λ₁,λ₂); Harris avoids eigenvalues with det(M) − k·trace²(M).', mod: 'l5_harris' },
-            { num: '6', title: 'Harris Invariance Properties', plain: 'Rotation invariant ✓, generally illumination invariant ✓, viewpoint dependent ⚠, NOT scale invariant ✗ (~18% repeatability at 2× zoom!).', mod: 'l5_harris' },
-          ].map((item) => (
-            <div key={item.num} className="rounded-xl border border-[#e5decb] bg-[#fbf8f1] p-3 flex flex-col justify-between gap-1.5">
-              <div className="space-y-1">
-                <div className="font-extrabold text-stone-900 flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-[#fef3c7] border border-[#fcd34d] text-[#b45309] text-[10px] inline-flex items-center justify-center shrink-0">
-                    {item.num}
-                  </span>
-                  <span>{item.title}</span>
-                </div>
-                <p className="text-stone-700 leading-relaxed">{item.plain}</p>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => onJump('lec5', item.mod)}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#1d4ed8] hover:text-[#1e40af] cursor-pointer"
-                >
-                  Open Interactive Lab <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <DecisionCards title="If You Need X → Use Y (Week 5)" rows={decisions} onJump={onJump} />
-      <MixupCards items={mixups} />
-    </div>
-  );
-}
-
-/* ============================================================================
-   WEEK 6 — PLAIN ENGLISH RECAP (Scale/Rotation Invariance, SIFT, Ratio, Zoo)
-   ============================================================================ */
-function Week6RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] }) {
-  const decisions: DecisionRow[] = [
-    {
-      goal: 'I need scale invariance WITHOUT paying N²·S brute-force matching cost',
-      useWhat: 'Automatic Scale Selection (LoG / DoG Extrema)',
-      giveIt: 'Each image independently at multiple scales σ',
-      getBack: 'Each blob picks its own characteristic scale σ* (local extremum across σ) → warp to canonical size!',
+      goal: 'I need handcrafted scale + rotation + 50° tilt invariance & +++++ relocalization on CPU',
+      useWhat: 'Blobs: SIFT (DoG Pyramid + 128-D L₂ HOG) or SURF (Box Filters)',
+      giveIt: 'Scale-space pyramid (σ₀=1.6, s=3, ÷2 per octave) → 26-neighbor extrema → 4×4×8 HOG.',
+      getBack: '~80–90% repeatability at 2× zoom (vs Harris 18%!), affine lighting invariance via L₂ norm!',
       accent: 'camera',
-      jumpTo: { lec: 'lec6', mod: 'l6_invariance', label: 'Open Scale & Warping Lab' },
+      jumpTo: { lec: 'lec56', mod: 'f_blobs', label: '3. Blobs (LoG & SIFT) Lab' },
     },
     {
-      goal: 'I need gold-standard relocalization & loop closing across 2× zoom, 50° tilt, and lighting changes',
-      useWhat: 'SIFT (DoG Pyramid + 128-D L₂-Normalized HOG)',
-      giveIt: 'Image pyramid (σ₀=1.6, s=3 intervals/octave, downsample 2×)',
-      getBack: '26-neighbor keypoints + 4×4×8 = 128-D descriptors invariant to scale, rotation & affine lighting I′=αI+β.',
+      goal: 'I have an onboard GPU and need day-to-night / extreme viewpoint relocalization',
+      useWhat: 'Learned Features: SuperPoint (1 Joint CNN) or LIFT (3 Disjoint CNNs)',
+      giveIt: 'Raw image into self-supervised CNN (trained via SfM or Homographic Adaptation).',
+      getBack: 'Best descriptor robustness (+++++; LIFT 98.5 vs SIFT 34.1 on DTU); note SuperPoint detector is ++.',
       accent: 'image',
-      jumpTo: { lec: 'lec6', mod: 'l6_sift', label: 'Open SIFT & Ratio Lab' },
+      jumpTo: { lec: 'lec56', mod: 'f_learned', label: '4. Learned Features & Slide 84' },
     },
     {
-      goal: 'I have SIFT matches and want to kill 90% of false/ambiguous matches while keeping >95% of true ones',
-      useWhat: 'Lowe’s Distance Ratio Test (d₁ / d₂ < 0.8)',
-      giveIt: 'Closest descriptor distance d₁ and 2nd-closest distance d₂',
-      getBack: 'Accepts ONLY uniquely distinct winners — rejects repetitive windows and background clutter!',
+      goal: 'I have descriptors from ANY family and want to reject 90% of false/ambiguous matches',
+      useWhat: 'Lowe’s Distance Ratio Test (d₁ / d₂ < 0.8) + RANSAC',
+      giveIt: 'Closest match distance d₁ and runner-up distance d₂.',
+      getBack: 'Eliminates 90% of false matches while discarding <5% of true ones; then 4-pt/5-pt RANSAC!',
       accent: 'translation',
-      jumpTo: { lec: 'lec6', mod: 'l6_sift', label: 'Test Lowe 0.8 Ratio' },
-    },
-    {
-      goal: 'I’m on a tiny drone CPU (<3 ms VGA) and need ultra-fast corners + binary Hamming descriptors',
-      useWhat: 'FAST + ORB / BRISK / FREAK',
-      giveIt: '16-pixel ring test (N=12 contiguous) + binary comparison pairs',
-      getBack: '10×–100× faster than SIFT! Use ORB (rotation), BRISK (scale+rotation, 10× > SURF), or FREAK (retina cascade).',
-      accent: 'world',
-      jumpTo: { lec: 'lec6', mod: 'l6_zoo', label: 'Open FAST & Binary Zoo' },
-    },
-    {
-      goal: 'I have an onboard GPU and need place recognition across extreme day-to-night lighting shifts',
-      useWhat: 'SuperPoint (Joint CNN) or LIFT (3 Disjoint CNNs)',
-      giveIt: 'Raw image fed into self-supervised CNN',
-      getBack: 'Best descriptor robustness (+++++ relocalization); note SuperPoint detector is slightly less pixel-sharp (++).',
-      accent: 'intrinsics',
-      jumpTo: { lec: 'lec6', mod: 'l6_zoo', label: 'Compare LIFT vs SuperPoint' },
+      jumpTo: { lec: 'lec56', mod: 'f_matching', label: '5. Matching & Lowe 0.8 Lab' },
     },
   ];
 
@@ -1097,35 +947,36 @@ function Week6RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] })
       wrong: '“LoG scale selection looks for zero-crossings just like Week 4 edge detection.”',
       right: (
         <span>
-          <strong>Slide 25 Red Trap!</strong> Week 4 edges = <strong>zero-crossings across (x,y)</strong>. Week 6 scale selection ={' '}
-          <strong>local EXTREMA across scale σ</strong>!
+          <strong>Part 2 Slide 25 Red Trap!</strong> Week 4 edges = <strong>zero-crossings across (x,y)</strong>.
+          Weeks 5–6 scale selection = <strong>local EXTREMA across scale σ</strong>!
         </span>
       ),
     },
     {
-      wrong: '“BRIEF is rotation and scale invariant because it uses binary Hamming matching.”',
+      wrong: '“Harris corners are scale invariant, and ZSSD handles full affine lighting I′ = αI + β.”',
       right: (
         <span>
-          <strong>No!</strong> Raw BRIEF uses fixed unrotated random pairs → <strong>NOT rotation or scale invariant</strong>.
-          Add orientation/scale with <strong>ORB</strong> (rotated BRIEF), <strong>BRISK</strong> (concentric rings), or <strong>FREAK</strong> (retina).
+          <strong>Both false!</strong> Harris is rotation-invariant ✓ but plunges to <strong>~18% repeatability at 2× zoom</strong> ✗!
+          And ZSSD/ZSAD only survive additive <strong>+β</strong> — only <strong>ZNCC</strong> (or SIFT’s <strong>L₂-normalized gradients</strong>) survives both <MathTex tex="\alpha" /> and <MathTex tex="\beta" />!
         </span>
       ),
     },
     {
-      wrong: '“SuperPoint beats SIFT on EVERY metric, including corner localization accuracy and speed.”',
+      wrong: '“BRIEF is rotation and scale invariant because it uses fast binary XOR.”',
       right: (
         <span>
-          <strong>Check Slide 83–84!</strong> SuperPoint’s <em>descriptor</em> outperforms SIFT &amp; LIFT,{' '}
-          <strong>but its detector localization is slightly LESS accurate (++)</strong> than SIFT (+++) and Harris/FAST (++++), and it is slower without a GPU!
+          <strong>No!</strong> Raw BRIEF uses fixed unrotated pairs → <strong>NOT rotation or scale invariant</strong>.
+          Use <strong>ORB</strong> (rotated BRIEF), <strong>BRISK</strong> (concentric rings, 10× &gt; SURF), or <strong>FREAK</strong> (retina cascade)!
         </span>
       ),
     },
     {
-      wrong: '“LIFT is a single joint CNN, while SuperPoint uses 3 separate networks.”',
+      wrong: '“LIFT is 1 joint CNN, and SuperPoint beats SIFT on EVERY metric including pixel sharpness.”',
       right: (
         <span>
-          <strong>Flipped!</strong> <strong>LIFT</strong> = <strong>3 disjoint CNNs</strong> (Detector → Orientation → Descriptor).{' '}
-          <strong>SuperPoint</strong> = <strong>1 joint shared encoder</strong> with two decoder heads!
+          <strong>Check Part 2 Slides 81–84!</strong> <strong>LIFT</strong> = <strong>3 disjoint CNNs</strong> (Detector → Orientation → Descriptor).{' '}
+          <strong>SuperPoint</strong> = <strong>1 joint shared encoder + 2 decoders</strong> — its descriptor outperforms SIFT &amp; LIFT,{' '}
+          <strong>but its detector localization is slightly LESS sharp (<code className="font-mono font-bold">++</code>)</strong> than SIFT (<code className="font-mono font-bold">+++</code>) and Harris/FAST (<code className="font-mono font-bold">++++</code>), and it is slower without GPU!
         </span>
       ),
     },
@@ -1133,27 +984,27 @@ function Week6RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] })
 
   return (
     <div className="space-y-5">
-      {/* Big-Picture Story */}
+      {/* Unified 5-Part Roadmap */}
       <div className="paper-card rounded-2xl p-5 space-y-3">
         <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#7e22ce]">
           <Sparkles className="w-4 h-4" />
-          The Whole Week in One Simple Picture
+          The Complete Weeks 5–6 Story in One Clean Process
         </div>
         <p className="text-sm text-stone-800 leading-relaxed">
-          Imagine recognizing the same coffee mug in two photos when one photo is <strong>zoomed in 2×, tilted sideways, and taken in dim light</strong>.
-          Harris corners break when zoomed. Week 6 fixes that in three steps:
-          (1) let every blob pick its <strong>own ruler size (LoG/DoG scale)</strong> and <strong>spin upright (derotation)</strong>,
-          (2) summarize it with a <strong>128-D gradient compass (SIFT)</strong> or <strong>fast binary bits (ORB/BRISK/FREAK)</strong>, and
-          (3) only trust a match if the <strong>winner beats the runner-up by 20% (<MathTex tex="d_1/d_2 < 0.8" />)</strong>!
+          Part 1 and Part 2 are really <strong>one single pipeline</strong>: clean/normalize the image (<strong>Pre-Processing</strong>),
+          pick repeatable landmarks using one of the <strong>3 Feature Families</strong> (<strong>Corners</strong> for speed &amp; sharpness,{' '}
+          <strong>Blobs</strong> for zoom/scale invariance, or <strong>Learned CNNs</strong> for extreme day/night shifts),
+          and pair their descriptors safely using <strong>Lowe’s 0.8 Ratio Test + RANSAC</strong>!
         </p>
 
-        {/* Slide 85 Summary Checklist */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs pt-2">
           {[
-            { num: '1', title: 'Scale & Rotation Invariance + Warping', plain: 'Automatic Scale Selection (LoG extrema across σ) cuts N²S → 2NS+N². Derotation uses a 1×1 gradient histogram (keep all peaks!). Inverse warping + bilinear opposite-area interpolation avoids holes.', mod: 'l6_invariance' },
-            { num: '2', title: 'SIFT 128-D Descriptor & DoG Pyramid', plain: '16×16 → 4×4 cells × 8 bins = 128 floats + L₂ norm (survives affine I′=αI+β & 50° tilt!). DoG = G_{kσ}−G_σ approximates LoG via Heat Equation; 26-neighbor extrema across 5 octaves (s=3, σ₀=1.6).', mod: 'l6_sift' },
-            { num: '3', title: 'Lowe’s Distance Ratio Test (0.8)', plain: 'Accept match iff d₁/d₂ < 0.8. On 40k keypoints (Slide 72), 0.8 rejects 90% of false matches while losing <5% of true matches — beating fixed thresholds in 128-D space.', mod: 'l6_sift' },
-            { num: '4', title: 'FAST, Binary Zoo, LIFT, SuperPoint & Slide 84', plain: 'FAST (<3ms, 16-ring N=12, noise-sensitive), SURF (box filters), BRIEF (fast, no rot/scale), ORB/BRISK/FREAK (fast binary invariants), LIFT (3 disjoint CNNs) & SuperPoint (joint CNN).', mod: 'l6_zoo' },
+            { num: '1', title: 'Pre-Processing & Foundations', plain: 'Gaussian smoothing, Template Matching → ZNCC / Census+Hamming, Repeatability vs. Distinctiveness, plus Derotation & Inverse Bilinear Warping.', mod: 'f_prep' },
+            { num: '2', title: 'Corners (Harris, Shi-Tomasi, FAST & Binary)', plain: 'Moravec → M → SSD ellipse → R_Harris vs min(λ₁,λ₂), FAST 16-px ring (<3 ms!), and binary descriptors BRIEF → ORB → BRISK → FREAK.', mod: 'f_corners' },
+            { num: '3', title: 'Blobs (LoG, SIFT & SURF)', plain: 'Mexican Hat LoG(σ) scale selection (σ*=r/√2), SIFT DoG pyramid (σ₀=1.6, s=3, 26-neighbor extrema), 4×4×8=128-D L₂ HOG, and SURF O(1) box filters.', mod: 'f_blobs' },
+            { num: '4', title: 'Learned (LIFT & SuperPoint)', plain: 'LIFT (3 disjoint CNNs via SfM, 98.5 vs 34.1 DTU) vs. SuperPoint (1 joint encoder + Homographic Adaptation) + exact Slide 84 Master Table.', mod: 'f_learned' },
+            { num: '5', title: 'Matching & Lowe 0.8 Ratio', plain: 'Float Euclidean vs. Binary Hamming XOR, Curse of Dimensionality, Lowe d₁/d₂ < 0.8 (90% false rejected, <5% true lost), and 4-pt/5-pt RANSAC.', mod: 'f_matching' },
+            { num: '6', title: 'All Formulas & 22 Exam Checks', plain: 'Every equation from Part 1 & Part 2 + all 12 Slide 62 & 10 Slide 87 official questions filterable by topic!', mod: 'f_summary' },
           ].map((item) => (
             <div key={item.num} className="rounded-xl border border-[#e5decb] bg-[#fbf8f1] p-3 flex flex-col justify-between gap-1.5">
               <div className="space-y-1">
@@ -1168,10 +1019,10 @@ function Week6RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] })
               <div>
                 <button
                   type="button"
-                  onClick={() => onJump('lec6', item.mod)}
+                  onClick={() => onJump('lec56', item.mod)}
                   className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#1d4ed8] hover:text-[#1e40af] cursor-pointer"
                 >
-                  Open Interactive Lab <ArrowRight className="w-3 h-3" />
+                  Open Section <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
@@ -1179,7 +1030,7 @@ function Week6RecapBody({ onJump }: { onJump: WeeklyQuickRecapProps['onJump'] })
         </div>
       </div>
 
-      <DecisionCards title="If You Need X → Use Y (Week 6)" rows={decisions} onJump={onJump} />
+      <DecisionCards title="If You Need X → Use Y (Weeks 5–6 Combined)" rows={decisions} onJump={onJump} />
       <MixupCards items={mixups} />
     </div>
   );

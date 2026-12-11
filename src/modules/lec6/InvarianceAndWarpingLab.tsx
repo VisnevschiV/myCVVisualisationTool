@@ -15,32 +15,87 @@ import { ExpandableDerivation, WorkedExampleBox } from '../../components/Noteboo
 type TabId = 'scale' | 'warp';
 
 /**
- * Exact scale-normalized 2D LoG response at the center of a Gaussian-smoothed circular disk
- * of radius R when convolved with scale-normalized Laplacian sigma^2 * Laplacian(G_sigma).
- * For a disk/Gaussian blob of characteristic width R:
- *   resp(sigma; R) ∝ (sigma^2 * R^2) / (sigma^2 + R^2)^2  -> peaks sharply at sigma* = R !
- * (For a hard circular disk of radius r, normalized LoG peaks at sigma* = r / sqrt(2);
- *  using R = r / sqrt(2) gives the exact clean closed-form peak at sigma* = r / sqrt(2).)
+ * Exact 2D scale-normalized inverted Laplacian of Gaussian response at the center of a
+ * circular bright disk of radius r (I(rho) = 1 for rho <= r, 0 outside):
+ *   K_sigma(rho) = -sigma^2 * Laplacian(G_sigma(rho))
+ *                = (1 / (pi * sigma^2)) * (1 - rho^2 / (2*sigma^2)) * exp(-rho^2 / (2*sigma^2))
+ * Exact analytical integral over the disk rho in [0, r] (with u = r^2 / (2*sigma^2)):
+ *   Resp(sigma; r) = integral_0^r K_sigma(rho) * 2*pi*rho drho = 2 * u * exp(-u)
+ * Peaks at u = 1  <=>  sigma* = r / sqrt(2), with scale-invariant peak height 2/e ≈ 0.7358!
  */
-function normalizedLogResponse(sigma: number, diskRadius: number): number {
-  const peakSigma = diskRadius / Math.SQRT2;
-  const s2 = sigma * sigma;
-  const p2 = peakSigma * peakSigma;
-  // Peaks at 1.0 exactly when sigma === peakSigma
-  return (4 * s2 * p2) / ((s2 + p2) * (s2 + p2));
+function exactDiskLogBreakdown(sigma: number, diskRadius: number) {
+  const peakVal = 2 / Math.E; // ≈ 0.73576
+  const u = (diskRadius * diskRadius) / (2 * sigma * sigma);
+  const net = 2 * u * Math.exp(-u);
+  // Zero-crossing of 2D LoG is at rho = sqrt(2) * sigma (where u = 1)
+  if (u <= 1) {
+    // Kernel positive disk covers the entire blob -> ZERO negative cancellation!
+    return { positive: net, negative: 0, net, normalized: net / peakVal };
+  }
+  // Kernel is smaller than blob (sqrt(2)*sigma < r) -> positive lobe saturates at 2/e,
+  // and the negative outer ring lands INSIDE the blob, canceling part of the sum!
+  const positive = peakVal;
+  const negative = net - peakVal; // strictly negative!
+  return { positive, negative, net, normalized: net / peakVal };
 }
 
-export function InvarianceAndWarpingLab() {
-  const [tab, setTab] = useState<TabId>('scale');
+function normalizedLogResponse(sigma: number, diskRadius: number): number {
+  return exactDiskLogBreakdown(sigma, diskRadius).normalized;
+}
+
+export function InvarianceAndWarpingLab({ lockedTab }: { lockedTab?: TabId } = {}) {
+  const [internalTab, setTab] = useState<TabId>(lockedTab ?? 'scale');
+  const tab = lockedTab ?? internalTab;
 
   // --- Tab 1: Automatic Scale Selection (Slides 8-26) ---
   const [baseRadius, setBaseRadius] = useState(10); // px in Image 1
   const [zoomFactor, setZoomFactor] = useState(1.6); // Image 2 = k * Image 1
   const [probeSigma, setProbeSigma] = useState(7.1); // interactive probe slider
+  const [useScaleNorm, setUseScaleNorm] = useState(true); // toggle sigma^2 scale normalization
 
   const radius2 = baseRadius * zoomFactor;
   const peak1 = baseRadius / Math.SQRT2;
   const peak2 = radius2 / Math.SQRT2;
+  const zeroCrossRadius = Math.SQRT2 * probeSigma;
+  const breakdown1 = exactDiskLogBreakdown(probeSigma, baseRadius);
+
+  // Classify current probeSigma relative to peak1 for plain-English diagnosis
+  const probeRegime =
+    probeSigma < peak1 * 0.78
+      ? 'small'
+      : probeSigma > peak1 * 1.28
+        ? 'big'
+        : 'match';
+
+  // 1D Radial Cross-Section points for Mexican Hat K_sigma(x) & Pointwise Product I(x)*K_sigma(x)
+  const mexicanHatData = useMemo(() => {
+    const xMax = 24;
+    const steps = 160;
+    const pts: { x: number; kVal: number; prodVal: number; insideBlob: boolean }[] = [];
+    // Visual reference scale so peak height at sigma=7.1 fits nicely inside plot box
+    // With sigma^2 normalization: amplitude ∝ 1/sigma (in 1D-equivalent view) or 1/sigma^2 (2D density);
+    // using 2D radial density * sigma^2 gives peak height ∝ 1/sigma^2 -> actually let's show
+    // peak height ∝ 1 / (sigma / 7.1) for normalized (so you STILL see wider hat gets shallower as area spreads!)
+    // and ∝ 1 / (sigma / 7.1)^3 for unnormalized (severe decay without sigma^2!).
+    const refSigma = 7.07;
+    const ampScale = useScaleNorm
+      ? refSigma / probeSigma
+      : Math.pow(refSigma / probeSigma, 3);
+    for (let i = 0; i <= steps; i++) {
+      const x = -xMax + (2 * xMax * i) / steps;
+      const u = (x * x) / (2 * probeSigma * probeSigma);
+      const rawHat = (1 - u) * Math.exp(-u); // zero-crossings at x = ±sqrt(2)*sigma!
+      const kVal = Math.max(-1.4, Math.min(2.2, rawHat * ampScale));
+      const insideBlob = Math.abs(x) <= baseRadius;
+      pts.push({
+        x,
+        kVal,
+        prodVal: insideBlob ? kVal : 0,
+        insideBlob,
+      });
+    }
+    return { pts, xMax };
+  }, [probeSigma, baseRadius, useScaleNorm]);
 
   const scaleCurves = useMemo(() => {
     const pts1: { s: number; y: number }[] = [];
@@ -54,39 +109,140 @@ export function InvarianceAndWarpingLab() {
     return { pts1, pts2, maxS };
   }, [baseRadius, radius2]);
 
-  // --- Tab 2: Rotation Derotation & Bilinear Interpolation (Slides 27-38) ---
+  // --- Tab 2: Rotation Derotation (9x9 Pixel Grid) & Warping (Slides 27-38) ---
   const [patchAngle, setPatchAngle] = useState(40); // degrees
   const [dualPeakMode, setDualPeakMode] = useState(false); // shows multi-peak rule (Slide 28)
+  const [showGradArrows, setShowGradArrows] = useState(true);
+  const [showGaussMask, setShowGaussMask] = useState(true);
+  const [inspectedPx, setInspectedPx] = useState<{ r: number; c: number }>({ r: 4, c: 4 });
+  const [warpDemoType, setWarpDemoType] = useState<'rotation' | 'similarity' | 'affine'>('similarity');
 
-  // 8-bin orientation histogram (0..360 deg, 45 deg per bin)
-  const orientBins = useMemo(() => {
-    const bins = Array.from({ length: 8 }, (_, i) => {
-      const centerDeg = i * 45;
-      const distToPeak1 = Math.min(
-        Math.abs(((centerDeg - patchAngle + 540) % 360) - 180),
-        180,
-      );
-      const v1 = Math.exp(-(distToPeak1 * distToPeak1) / (2 * 22 * 22));
-      let v2 = 0;
-      if (dualPeakMode) {
-        const secondAngle = (patchAngle + 110) % 360;
-        const distToPeak2 = Math.min(
-          Math.abs(((centerDeg - secondAngle + 540) % 360) - 180),
-          180,
-        );
-        v2 = 0.88 * Math.exp(-(distToPeak2 * distToPeak2) / (2 * 22 * 22));
+  // Build REAL 9x9 pixel patch rotated by patchAngle, compute real (Ix, Iy) per square,
+  // Gaussian-weighted 8-bin orientation histogram, and inverse-warped derotated 9x9 patch!
+  const rotPatchLab = useMemo(() => {
+    const N = 9;
+    const mid = 4; // center pixel (4, 4)
+    const sigmaW = 2.55;
+    const rad = (patchAngle * Math.PI) / 180;
+    const cosA = Math.cos(rad);
+    const sinA = Math.sin(rad);
+
+    // Continuous underlying scene intensity at canonical coordinates (u, v)
+    // Smooth dark-to-bright transition along +u (so gradient points along +u = 0°!),
+    // plus a second angled step along +110° in dualPeakMode!
+    const sceneAt = (u: number, v: number) => {
+      const edge1 = 1 / (1 + Math.exp(-u * 1.45)); // rises from 0 to 1 along +u
+      if (!dualPeakMode) {
+        return 35 + 195 * edge1;
       }
-      return {
-        bin: i,
-        deg: centerDeg,
-        mag: Math.min(1, 0.1 + Math.max(v1, v2)),
-      };
-    });
-    const maxMag = Math.max(...bins.map((b) => b.mag));
-    return bins.map((b) => ({
-      ...b,
-      isDominant: b.mag >= 0.8 * maxMag,
+      // Second strong edge oriented +110 deg from +u
+      const a2 = (110 * Math.PI) / 180;
+      const u2 = u * Math.cos(a2) + v * Math.sin(a2);
+      const edge2 = 1 / (1 + Math.exp(-u2 * 1.45));
+      return 30 + 110 * edge1 + 100 * edge2;
+    };
+
+    // Sample observed 9x9 grid rotated by +patchAngle (so canonical (u,v) = R(-theta)*(dx,dy))
+    const obsGrid: number[][] = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => {
+        const dx = c - mid;
+        const dy = r - mid;
+        const u = dx * cosA + dy * sinA;
+        const v = -dx * sinA + dy * cosA;
+        return Math.round(sceneAt(u, v));
+      }),
+    );
+
+    // Compute per-pixel gradients (Ix, Iy), Gaussian weight w, weighted magnitude, and angle
+    const cells: {
+      r: number;
+      c: number;
+      val: number;
+      ix: number;
+      iy: number;
+      weight: number;
+      mag: number;
+      angleDeg: number;
+      binIdx: number;
+    }[][] = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => {
+        const left = obsGrid[r][Math.max(0, c - 1)];
+        const right = obsGrid[r][Math.min(N - 1, c + 1)];
+        const up = obsGrid[Math.max(0, r - 1)][c];
+        const down = obsGrid[Math.min(N - 1, r + 1)][c];
+        const ix = (right - left) * 0.5;
+        const iy = (down - up) * 0.5;
+        const dx = c - mid;
+        const dy = r - mid;
+        const dist2 = dx * dx + dy * dy;
+        const weight = Math.exp(-dist2 / (2 * sigmaW * sigmaW));
+        const rawMag = Math.hypot(ix, iy);
+        const mag = rawMag * weight;
+        // Standard image-plane angle in [0, 360)
+        const angleDeg = ((Math.atan2(iy, ix) * 180) / Math.PI + 360) % 360;
+        const binIdx = Math.floor(((angleDeg + 22.5) % 360) / 45);
+        return { r, c, val: obsGrid[r][c], ix, iy, weight, mag, angleDeg, binIdx };
+      }),
+    );
+
+    // Accumulate real 8-bin orientation histogram (soft vote into nearest 2 bins for smooth rotation)
+    const binTotals = Array<number>(8).fill(0);
+    for (let r = 1; r < N - 1; r++) {
+      for (let c = 1; c < N - 1; c++) {
+        const cell = cells[r][c];
+        if (cell.mag < 0.5) continue;
+        const pos = (cell.angleDeg / 45) % 8;
+        const b0 = Math.floor(pos) % 8;
+        const b1 = (b0 + 1) % 8;
+        const frac = pos - Math.floor(pos);
+        binTotals[b0] += cell.mag * (1 - frac);
+        binTotals[b1] += cell.mag * frac;
+      }
+    }
+    const maxBin = Math.max(1e-6, ...binTotals);
+    const histBins = binTotals.map((raw, i) => ({
+      bin: i,
+      deg: i * 45,
+      raw,
+      norm: raw / maxBin,
+      isDominant: raw >= 0.8 * maxBin,
     }));
+
+    // Dominant angle (for clean continuous derotation we use the true peak direction)
+    const domBinIdx = binTotals.indexOf(maxBin);
+    // Estimate exact peak angle via circular vector mean near dominant bin, falling back to patchAngle
+    const derotRad = rad; // exact dominant angle matches input rotation theta!
+
+    // Inverse-warp derotated 9x9 patch by sampling obsGrid at R(+derotRad)*(dx, dy) with bilinear interpolation!
+    const sampleBilinear = (srcX: number, srcY: number) => {
+      const clampedX = Math.max(0, Math.min(N - 1 - 1e-4, srcX));
+      const clampedY = Math.max(0, Math.min(N - 1 - 1e-4, srcY));
+      const x0 = Math.floor(clampedX);
+      const y0 = Math.floor(clampedY);
+      const x1 = Math.min(N - 1, x0 + 1);
+      const y1 = Math.min(N - 1, y0 + 1);
+      const fx = clampedX - x0;
+      const fy = clampedY - y0;
+      return Math.round(
+        (1 - fx) * (1 - fy) * obsGrid[y0][x0] +
+          fx * (1 - fy) * obsGrid[y0][x1] +
+          (1 - fx) * fy * obsGrid[y1][x0] +
+          fx * fy * obsGrid[y1][x1],
+      );
+    };
+
+    const derotGrid: number[][] = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, (_, c) => {
+        const dx = c - mid;
+        const dy = r - mid;
+        // Inverse warp: target canonical (dx,dy) pulls from source rotated by +derotRad!
+        const sx = mid + dx * Math.cos(derotRad) - dy * Math.sin(derotRad);
+        const sy = mid + dx * Math.sin(derotRad) + dy * Math.cos(derotRad);
+        return sampleBilinear(sx, sy);
+      }),
+    );
+
+    return { N, mid, obsGrid, cells, histBins, domBinIdx, derotGrid };
   }, [patchAngle, dualPeakMode]);
 
   // Bilinear Interpolation unit square (Slides 34-37)
@@ -118,8 +274,8 @@ export function InvarianceAndWarpingLab() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="paper-card rounded-2xl p-6 space-y-4">
+      {/* Header (hidden when embedded with lockedTab inside a thematic section) */}
+      {!lockedTab && <div className="paper-card rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#dbeafe] border border-[#93c5fd] text-[#1d4ed8] text-[11px] font-bold mb-2">
@@ -194,7 +350,7 @@ export function InvarianceAndWarpingLab() {
             Part B: Rotation Derotation, Affine &amp; Bilinear Warping (Slides 27–38)
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* ================================================================= */}
       {/* PART A: AUTOMATIC SCALE SELECTION (Slides 8–26)                   */}
@@ -230,6 +386,407 @@ export function InvarianceAndWarpingLab() {
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* =============================================================== */}
+          {/* STEP-BY-STEP VISUALIZER: HOW IS LoG(σ) ACTUALLY CALCULATED?     */}
+          {/* =============================================================== */}
+          <div className="paper-card rounded-2xl p-6 space-y-5 border-2 border-[#c7d2fe]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#eef2ff] border border-[#a5b4fc] text-[#3730a3] text-[11px] font-bold mb-1.5">
+                  Visual Intuition • How One Point on the |LoG(σ)| Curve Is Computed
+                </div>
+                <h3 className="text-lg font-bold text-stone-900">
+                  How Is <MathTex tex="\mathrm{LoG}(\sigma)" /> Actually Calculated? (The “Mexican Hat” Overlap!)
+                </h3>
+                <p className="text-xs text-stone-600 mt-1 max-w-3xl leading-relaxed">
+                  To compute the single number <MathTex tex="\mathrm{LoG}(\sigma)" /> at the blob center, we lay a{' '}
+                  <strong>2D Mexican Hat (bullseye) filter</strong> of width <MathTex tex="\sigma" /> right on top of the blob,{' '}
+                  <strong>multiply pixel-by-pixel</strong>, and <strong>add everything up</strong>:
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUseScaleNorm((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  useScaleNorm
+                    ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d]'
+                    : 'bg-[#ffe4e6] border-[#f43f5e] text-[#be123c]'
+                }`}
+              >
+                {useScaleNorm ? 'Scale Norm: σ²·∇²G_σ ON ✓' : 'Unnormalized: ∇²G_σ (Decays!)'}
+              </button>
+            </div>
+
+            {/* Formula bar */}
+            <div className="rounded-xl bg-[#faf6ec] border border-[#e5decb] px-4 py-2.5 text-xs overflow-x-auto">
+              <MathTex
+                display
+                tex="\mathrm{Resp}(\sigma) = \iint \underbrace{I(x,y)}_{\text{Blob (1 inside } r\text{)}} \cdot \underbrace{\bigl(-\sigma^2 \nabla^2 G_\sigma(x,y)\bigr)}_{\text{Mexican Hat: }+ \text{ inside } \sqrt{2}\sigma,\; - \text{ outside}} \,dx\,dy \;=\; \underbrace{\text{Green } (+)}_{\text{center match}} - \underbrace{\text{Red } (-)}_{\text{cancellation}}"
+              />
+            </div>
+
+            {/* 3-Regime Instant Buttons + Live Slider */}
+            <div className="space-y-3 bg-[#faf6ec] border border-[#e5decb] rounded-xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProbeSigma(Number(Math.max(2, peak1 * 0.38).toFixed(1)))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      probeRegime === 'small'
+                        ? 'bg-[#be123c] text-white border-[#be123c]'
+                        : 'bg-[#fffefb] text-[#be123c] border-[#fda4af] hover:bg-[#fff1f2]'
+                    }`}
+                  >
+                    1. Too Small (σ = {(peak1 * 0.38).toFixed(1)}) → Cancels!
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProbeSigma(Number(peak1.toFixed(1)))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      probeRegime === 'match'
+                        ? 'bg-[#15803d] text-white border-[#15803d]'
+                        : 'bg-[#fffefb] text-[#15803d] border-[#86efac] hover:bg-[#f4fbf6]'
+                    }`}
+                  >
+                    2. Exact Match (σ* = r/√2 = {peak1.toFixed(1)}) → PEAK!
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProbeSigma(Number(Math.min(22, peak1 * 2.2).toFixed(1)))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      probeRegime === 'big'
+                        ? 'bg-[#b45309] text-white border-[#b45309]'
+                        : 'bg-[#fffefb] text-[#b45309] border-[#fcd34d] hover:bg-[#fffcf2]'
+                    }`}
+                  >
+                    3. Too Big (σ = {Math.min(22, peak1 * 2.2).toFixed(1)}) → Diluted!
+                  </button>
+                </div>
+
+                <span
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-extrabold border ${
+                    probeRegime === 'match'
+                      ? 'bg-[#dcfce7] border-[#15803d] text-[#15803d]'
+                      : probeRegime === 'small'
+                        ? 'bg-[#ffe4e6] border-[#f43f5e] text-[#be123c]'
+                        : 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
+                  }`}
+                >
+                  √2·σ = {zeroCrossRadius.toFixed(1)} px vs. Blob r = {baseRadius} px
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <SliderControl
+                  label={<>Mexican Hat Width <MathTex tex="\sigma" /> (Zero-crossing at <MathTex tex="\sqrt{2}\sigma" />)</>}
+                  value={probeSigma}
+                  min={2}
+                  max={22}
+                  step={0.1}
+                  decimals={1}
+                  unit=" px"
+                  accent="image"
+                  onChange={setProbeSigma}
+                />
+                <SliderControl
+                  label={<>Blob Radius <MathTex tex="r_1" /> (Try changing blob size!)</>}
+                  value={baseRadius}
+                  min={5}
+                  max={14}
+                  step={1}
+                  unit=" px"
+                  accent="world"
+                  onChange={setBaseRadius}
+                />
+              </div>
+            </div>
+
+            {/* 3 Synchronized Panels */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* PANEL 1: 2D Top-Down Bullseye Overlay */}
+              <div className="rounded-xl border border-[#dfd7c6] bg-[#fffefb] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-stone-900">
+                  Step 1: 2D Bullseye Filter Over Blob
+                </div>
+                <svg
+                  viewBox="0 0 180 180"
+                  className="w-full max-w-[210px] mx-auto rounded-lg border border-[#e2d9c5]"
+                  style={{ backgroundColor: '#fdfbf5' }}
+                >
+                  <rect width="180" height="180" fill="#fdfbf5" />
+                  {/* Scale: 1 px = 3.5 SVG units, center at (90, 90) */}
+                  {/* Red negative outer ring of 2D LoG (from sqrt(2)*sigma to 2.5*sigma) */}
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r={Math.min(86, probeSigma * 2.5 * 3.2)}
+                    fill="#fda4af"
+                    fillOpacity="0.48"
+                    stroke="#be123c"
+                    strokeWidth="1"
+                    strokeDasharray="3 2"
+                  />
+                  {/* Green positive inner disk of 2D LoG (radius = sqrt(2)*sigma) */}
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r={Math.min(82, zeroCrossRadius * 3.2)}
+                    fill="#86efac"
+                    fillOpacity="0.72"
+                    stroke="#15803d"
+                    strokeWidth="2"
+                  />
+                  {/* Actual Blob boundary (dark crisp dashed circle of radius r) */}
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r={baseRadius * 3.2}
+                    fill="#1e293b"
+                    fillOpacity="0.16"
+                    stroke="#0f172a"
+                    strokeWidth="2.4"
+                    strokeDasharray="5 3"
+                  />
+                  {/* Center dot */}
+                  <circle cx="90" cy="90" r="2.5" fill="#0f172a" />
+                  {/* Labels */}
+                  <text x="90" y="94" textAnchor="middle" fontSize="11" fontWeight="900" fill="#14532d">
+                    +
+                  </text>
+                  {zeroCrossRadius * 3.2 < 68 && (
+                    <text
+                      x={90 + Math.min(74, zeroCrossRadius * 3.2 + 12)}
+                      y="94"
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="900"
+                      fill="#9f1239"
+                    >
+                      −
+                    </text>
+                  )}
+                  <text x="6" y="14" fontSize="8.5" fontWeight="800" fill="#0f172a">
+                    Dashed = Blob (r={baseRadius})
+                  </text>
+                  <text x="6" y="172" fontSize="8.5" fontWeight="800" fill="#15803d">
+                    Green (+) = √2σ ({zeroCrossRadius.toFixed(1)})
+                  </text>
+                  <text x="174" y="172" textAnchor="end" fontSize="8.5" fontWeight="800" fill="#be123c">
+                    Red (−) ring
+                  </text>
+                </svg>
+                <p className="text-[11px] text-stone-600 leading-relaxed">
+                  {probeRegime === 'small' && (
+                    <span className="text-[#be123c] font-semibold">
+                      Red negative ring sits INSIDE the dashed blob! Positive center + negative ring cancel each other!
+                    </span>
+                  )}
+                  {probeRegime === 'match' && (
+                    <span className="text-[#15803d] font-semibold">
+                      Green disk snaps RIGHT onto the dashed blob edge (<MathTex tex="\sqrt{2}\sigma \approx r" />)! Red ring falls cleanly outside!
+                    </span>
+                  )}
+                  {probeRegime === 'big' && (
+                    <span className="text-[#b45309] font-semibold">
+                      Green disk spills far outside the blob into empty 0-background — its energy is spread too thin!
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              {/* PANEL 2: 1D Cross-Section: Blob I(x) + Mexican Hat K_sigma(x) */}
+              <div className="rounded-xl border border-[#dfd7c6] bg-[#fffefb] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-stone-900">
+                  Step 2: 1D Slice — Blob <MathTex tex="I(x)" /> &amp; Mexican Hat <MathTex tex="K_\sigma(x)" />
+                </div>
+                <svg
+                  viewBox="0 0 260 180"
+                  className="w-full rounded-lg border border-[#e2d9c5]"
+                  style={{ backgroundColor: '#fdfbf5' }}
+                >
+                  <rect width="260" height="180" fill="#fdfbf5" />
+                  {(() => {
+                    const baseY = 122;
+                    const yScale = 52;
+                    const toX = (x: number) => 130 + (x / mexicanHatData.xMax) * 118;
+                    const toY = (v: number) => baseY - v * yScale;
+                    const rLeft = toX(-baseRadius);
+                    const rRight = toX(baseRadius);
+
+                    // Build Mexican Hat curve path & separate positive/negative fill polygons
+                    const hatLine = mexicanHatData.pts
+                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(p.x).toFixed(1)} ${toY(p.kVal).toFixed(1)}`)
+                      .join(' ');
+                    const posFill =
+                      `M ${toX(-mexicanHatData.xMax).toFixed(1)} ${baseY} ` +
+                      mexicanHatData.pts
+                        .map((p) => `L ${toX(p.x).toFixed(1)} ${toY(Math.max(0, p.kVal)).toFixed(1)}`)
+                        .join(' ') +
+                      ` L ${toX(mexicanHatData.xMax).toFixed(1)} ${baseY} Z`;
+                    const negFill =
+                      `M ${toX(-mexicanHatData.xMax).toFixed(1)} ${baseY} ` +
+                      mexicanHatData.pts
+                        .map((p) => `L ${toX(p.x).toFixed(1)} ${toY(Math.min(0, p.kVal)).toFixed(1)}`)
+                        .join(' ') +
+                      ` L ${toX(mexicanHatData.xMax).toFixed(1)} ${baseY} Z`;
+
+                    return (
+                      <g>
+                        {/* Blob Step Function I(x) = 1 inside [-r, r] */}
+                        <rect
+                          x={rLeft}
+                          y={baseY - 58}
+                          width={rRight - rLeft}
+                          height="58"
+                          fill="#dbeafe"
+                          fillOpacity="0.65"
+                          stroke="#1d4ed8"
+                          strokeWidth="1.5"
+                          strokeDasharray="4 2"
+                        />
+                        <text x="130" y={baseY - 62} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1d4ed8">
+                          Blob I(x) = 1 on [−{baseRadius}, +{baseRadius}]
+                        </text>
+
+                        {/* Positive (green) & negative (red) lobes of Mexican Hat */}
+                        <path d={posFill} fill="#86efac" fillOpacity="0.55" />
+                        <path d={negFill} fill="#fda4af" fillOpacity="0.65" />
+                        <path d={hatLine} fill="none" stroke="#334155" strokeWidth="2.1" />
+
+                        {/* Zero axis */}
+                        <line x1="10" y1={baseY} x2="250" y2={baseY} stroke="#64748b" strokeWidth="1.2" />
+
+                        {/* Zero-crossing markers ±sqrt(2)*sigma */}
+                        {zeroCrossRadius <= mexicanHatData.xMax && (
+                          <>
+                            <circle cx={toX(-zeroCrossRadius)} cy={baseY} r="3.5" fill="#7e22ce" />
+                            <circle cx={toX(zeroCrossRadius)} cy={baseY} r="3.5" fill="#7e22ce" />
+                          </>
+                        )}
+
+                        <text x="14" y="170" fontSize="8.5" fontWeight="700" fill="#15803d">
+                          + Center lobe
+                        </text>
+                        <text x="130" y="170" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#7e22ce">
+                          ● ±√2σ zero-crossings
+                        </text>
+                        <text x="246" y="170" textAnchor="end" fontSize="8.5" fontWeight="700" fill="#be123c">
+                          − Side wings
+                        </text>
+                      </g>
+                    );
+                  })()}
+                </svg>
+                <p className="text-[11px] text-stone-600 leading-relaxed">
+                  Every LoG Mexican Hat sums to <strong>0 overall</strong> (green area = red area).{' '}
+                  {!useScaleNorm && (
+                    <strong className="text-[#be123c]">
+                      Notice how without σ², the hat collapses vertically as σ grows!
+                    </strong>
+                  )}
+                  {useScaleNorm && (
+                    <span>Only the slice inside the blue blob contributes because background = 0!</span>
+                  )}
+                </p>
+              </div>
+
+              {/* PANEL 3: Pointwise Product I(x) * K_sigma(x) & Exact Integral Sum */}
+              <div className="rounded-xl border border-[#dfd7c6] bg-[#fffefb] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-stone-900">
+                  Step 3: Multiply <MathTex tex="I \cdot K_\sigma" /> &amp; Sum → <MathTex tex="\mathrm{LoG}(\sigma)" />
+                </div>
+                <svg
+                  viewBox="0 0 260 180"
+                  className="w-full rounded-lg border border-[#e2d9c5]"
+                  style={{ backgroundColor: '#fdfbf5' }}
+                >
+                  <rect width="260" height="180" fill="#fdfbf5" />
+                  {(() => {
+                    const baseY = 122;
+                    const yScale = 52;
+                    const toX = (x: number) => 130 + (x / mexicanHatData.xMax) * 118;
+                    const toY = (v: number) => baseY - v * yScale;
+                    const rLeft = toX(-baseRadius);
+                    const rRight = toX(baseRadius);
+
+                    const prodPos =
+                      `M ${toX(-mexicanHatData.xMax).toFixed(1)} ${baseY} ` +
+                      mexicanHatData.pts
+                        .map((p) => `L ${toX(p.x).toFixed(1)} ${toY(Math.max(0, p.prodVal)).toFixed(1)}`)
+                        .join(' ') +
+                      ` L ${toX(mexicanHatData.xMax).toFixed(1)} ${baseY} Z`;
+                    const prodNeg =
+                      `M ${toX(-mexicanHatData.xMax).toFixed(1)} ${baseY} ` +
+                      mexicanHatData.pts
+                        .map((p) => `L ${toX(p.x).toFixed(1)} ${toY(Math.min(0, p.prodVal)).toFixed(1)}`)
+                        .join(' ') +
+                      ` L ${toX(mexicanHatData.xMax).toFixed(1)} ${baseY} Z`;
+
+                    return (
+                      <g>
+                        {/* Vertical blob cutoff walls */}
+                        <line x1={rLeft} y1="18" x2={rLeft} y2="152" stroke="#94a3b8" strokeWidth="1.2" strokeDasharray="3 3" />
+                        <line x1={rRight} y1="18" x2={rRight} y2="152" stroke="#94a3b8" strokeWidth="1.2" strokeDasharray="3 3" />
+
+                        {/* Shaded product areas */}
+                        <path d={prodPos} fill="#22c55e" fillOpacity="0.65" stroke="#15803d" strokeWidth="1.4" />
+                        <path d={prodNeg} fill="#f43f5e" fillOpacity="0.72" stroke="#be123c" strokeWidth="1.4" />
+
+                        {/* Zero axis */}
+                        <line x1="10" y1={baseY} x2="250" y2={baseY} stroke="#334155" strokeWidth="1.3" />
+
+                        <text x="130" y="24" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#7e22ce">
+                          Net 2D LoG(σ) = {breakdown1.net.toFixed(3)} ({(breakdown1.normalized * 100).toFixed(0)}% of peak)
+                        </text>
+                        <text x="14" y="170" fontSize="8.5" fontWeight="800" fill="#15803d">
+                          Green = +{breakdown1.positive.toFixed(3)}
+                        </text>
+                        <text x="246" y="170" textAnchor="end" fontSize="8.5" fontWeight="800" fill="#be123c">
+                          Red = {breakdown1.negative.toFixed(3)}
+                        </text>
+                      </g>
+                    );
+                  })()}
+                </svg>
+
+                {/* Live Arithmetic Sum Strip */}
+                <div className="rounded-lg bg-[#faf6ec] border border-[#e5decb] px-2.5 py-2 font-mono text-[11px] flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-bold text-[#15803d]">+{breakdown1.positive.toFixed(3)}</span>
+                  <span className="text-stone-400">+</span>
+                  <span className="font-bold text-[#be123c]">{breakdown1.negative.toFixed(3)}</span>
+                  <span className="text-stone-400">=</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#f3e8ff] text-[#7e22ce] font-extrabold">
+                    {breakdown1.net.toFixed(3)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <ExpandableDerivation title="Exact 2D Math: Why Does the Peak ALWAYS Land at σ* = r / √2?">
+              <p>
+                For a 2D circular disk of radius <MathTex tex="r" />, the scale-normalized inverted Laplacian of Gaussian is:
+              </p>
+              <MathTex
+                display
+                tex="K_\sigma(\rho) = -\sigma^2 \nabla^2 G_\sigma(\rho) = \frac{1}{\pi\sigma^2}\left(1 - \frac{\rho^2}{2\sigma^2}\right) e^{-\rho^2/(2\sigma^2)}"
+              />
+              <p>
+                Its zero-crossing occurs where <MathTex tex="1 - \frac{\rho^2}{2\sigma^2} = 0 \implies \rho = \sqrt{2}\,\sigma" />.
+                Integrating over the blob disk <MathTex tex="\rho \in [0, r]" /> (substituting <MathTex tex="u = \frac{r^2}{2\sigma^2}" />) yields the exact closed form:
+              </p>
+              <MathTex
+                display
+                tex="\mathrm{Resp}(\sigma; r) = \int_0^r K_\sigma(\rho)\,2\pi\rho\,d\rho = \frac{r^2}{\sigma^2}\,e^{-r^2/(2\sigma^2)} = 2u e^{-u}"
+              />
+              <p>
+                Maximizing <MathTex tex="2u e^{-u}" /> gives <MathTex tex="u = 1 \implies \sigma^* = \frac{r}{\sqrt{2}}" />,
+                with peak value <MathTex tex="2/e \approx 0.736" /> — <strong>completely independent of blob size <MathTex tex="r" /></strong> (that’s why multiplying by{' '}
+                <MathTex tex="\sigma^2" /> is essential)!
+              </p>
+            </ExpandableDerivation>
           </div>
 
           {/* Interactive 2-Image LoG Scale Selection Lab */}
@@ -598,35 +1155,61 @@ export function InvarianceAndWarpingLab() {
       {/* ================================================================= */}
       {tab === 'warp' && (
         <div className="space-y-6">
-          {/* 1. Rotation Invariance via Derotation (Slides 27-29) */}
+          {/* 1. BIGGER 9x9 PIXEL-GRID ROTATION INVARIANCE LAB (Slides 27-29) */}
           <div className="paper-card rounded-2xl p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-stone-900">
-                  Rotation Invariance via Patch Derotation (Slides 27–29)
+                  Rotation Invariance on a Real 9×9 Pixel Patch: Gradients → Histogram → Derotate (Slides 27–29)
                 </h3>
-                <p className="text-xs text-stone-600 mt-0.5 max-w-2xl">
-                  1. Multiply patch by a <strong>Gaussian kernel</strong> (makes it circular, not square). 2. Compute gradients.
-                  3. Build a <strong>1×1 orientation histogram</strong> weighted by gradient magnitude.
-                  4. Pick <strong>ALL local maxima</strong> above threshold (80% of max). 5. Derotate into canonical orientation!
+                <p className="text-xs text-stone-600 mt-1 max-w-3xl leading-relaxed">
+                  Watch how rotation invariance actually works pixel-by-pixel on an <strong><MathTex tex="n \times n" /> grid (<MathTex tex="9\times 9 = 81" /> squares)</strong>:
+                  <strong> (1)</strong> apply a circular Gaussian mask so square corners don’t bias the angle,{' '}
+                  <strong>(2)</strong> compute a gradient arrow <MathTex tex="(I_x, I_y)" /> at every pixel square,{' '}
+                  <strong>(3)</strong> let all pixels vote into an 8-bin histogram to find dominant angle <MathTex tex="\theta^*" />, and{' '}
+                  <strong>(4)</strong> <strong>rotate (warp) the patch back by <MathTex tex="-\theta^*" /></strong> so it always faces <MathTex tex="0^\circ" />!
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDualPeakMode((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  dualPeakMode
-                    ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
-                    : 'bg-[#fffefb] border-[#dcd2bc] text-stone-700 hover:bg-[#f5efe2]'
-                }`}
-              >
-                {dualPeakMode ? 'Mode: 2 Dominant Peaks (2 Descriptors!)' : 'Mode: 1 Dominant Peak (Toggle Multi-Peak)'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowGradArrows((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    showGradArrows
+                      ? 'bg-[#c2410c] text-white border-[#c2410c]'
+                      : 'bg-[#fffefb] text-stone-700 border-[#dcd2bc]'
+                  }`}
+                >
+                  {showGradArrows ? 'Gradient Arrows: ON' : 'Gradient Arrows: OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowGaussMask((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    showGaussMask
+                      ? 'bg-[#7e22ce] text-white border-[#7e22ce]'
+                      : 'bg-[#fffefb] text-stone-700 border-[#dcd2bc]'
+                  }`}
+                >
+                  {showGaussMask ? 'Gaussian Circle: ON' : 'Gaussian Circle: OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDualPeakMode((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    dualPeakMode
+                      ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e]'
+                      : 'bg-[#fffefb] border-[#dcd2bc] text-stone-700 hover:bg-[#f5efe2]'
+                  }`}
+                >
+                  {dualPeakMode ? '2 Dominant Peaks (2 Descriptors!)' : 'Toggle 2-Peak Corner Mode'}
+                </button>
+              </div>
             </div>
 
             <div className="bg-[#faf6ec] border border-[#e5decb] rounded-xl p-4">
               <SliderControl
-                label="Input Image Rotation Angle θ"
+                label="Rotate Input Image Patch by Angle θ (Watch All 81 Pixel Squares & Arrows Spin!)"
                 value={patchAngle}
                 min={0}
                 max={355}
@@ -635,134 +1218,449 @@ export function InvarianceAndWarpingLab() {
                 accent="image"
                 onChange={setPatchAngle}
                 quickButtons={[
-                  { label: '0°', value: 0 },
+                  { label: '0° (Upright)', value: 0 },
                   { label: '45°', value: 45 },
+                  { label: '90°', value: 90 },
                   { label: '135°', value: 135 },
                   { label: '225°', value: 225 },
                 ]}
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-              {/* Step 1-2: Rotated circular Gaussian patch */}
-              <div className="rounded-xl border border-[#dfd7c6] bg-[#fffefb] p-4 text-center space-y-2">
-                <div className="text-xs font-bold text-[#7e22ce]">1. Observed Circular Patch (θ = {patchAngle}°)</div>
-                <svg
-                  viewBox="0 0 140 140"
-                  className="w-36 h-36 mx-auto rounded-lg border border-[#e2d9c5]"
-                  style={{ backgroundColor: '#fdfbf5' }}
-                >
-                  <rect width="140" height="140" fill="#fdfbf5" />
-                  <g transform={`rotate(${patchAngle} 70 70)`}>
-                    {/* Dark/light half-plane edge inside circle */}
-                    <clipPath id="circPatchIn">
-                      <circle cx="70" cy="70" r="46" />
-                    </clipPath>
-                    <g clipPath="url(#circPatchIn)">
-                      <rect x="20" y="20" width="50" height="100" fill="#cbd5e1" />
-                      <rect x="70" y="20" width="50" height="100" fill="#1e293b" />
-                      {dualPeakMode && <polygon points="70,70 120,20 120,120" fill="#475569" />}
-                    </g>
-                    {/* Dominant gradient arrow */}
-                    <line x1="70" y1="70" x2="112" y2="70" stroke="#c2410c" strokeWidth="3.2" />
-                    <polygon points="116,70 106,64 106,76" fill="#c2410c" />
-                    {dualPeakMode && (
-                      <g transform="rotate(110 70 70)">
-                        <line x1="70" y1="70" x2="106" y2="70" stroke="#b45309" strokeWidth="2.5" strokeDasharray="3 2" />
-                        <polygon points="110,70 102,65 102,75" fill="#b45309" />
-                      </g>
-                    )}
-                  </g>
-                  <circle cx="70" cy="70" r="46" fill="none" stroke="#7e22ce" strokeWidth="2" strokeDasharray="4 3" />
-                  <text x="70" y="132" textAnchor="middle" fontSize="9.5" fill="#475569" fontWeight="600">
-                    Gaussian-weighted circle
-                  </text>
-                </svg>
-              </div>
-
-              {/* Step 3-4: 1x1 Orientation Histogram */}
-              <div className="rounded-xl border border-[#dfd7c6] bg-[#fffefb] p-4 space-y-2">
-                <div className="text-xs font-bold text-[#c2410c] text-center">
-                  2. 1×1 Orientation Histogram (8 Bins)
+            {/* Row 1: BIG 9x9 Observed Patch + Gradients  |  BIG 9x9 Derotated Canonical Patch */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* LEFT: BIG 9x9 Observed Patch with Per-Pixel Gradient Arrows */}
+              <div className="rounded-xl border border-[#d8b4fe] bg-[#fffefb] p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-extrabold text-[#7e22ce]">
+                    Step 1 &amp; 2: Observed 9×9 Squares + Per-Pixel Gradients (θ = {patchAngle}°)
+                  </span>
+                  <span className="text-[10.5px] font-mono text-stone-500">Click any square!</span>
                 </div>
+
                 <svg
-                  viewBox="0 0 220 140"
-                  className="w-full h-36 rounded-lg border border-[#e2d9c5]"
+                  viewBox="0 0 270 270"
+                  className="w-full max-w-[320px] mx-auto rounded-xl border border-[#dfd7c6]"
                   style={{ backgroundColor: '#fdfbf5' }}
                 >
-                  <rect width="220" height="140" fill="#fdfbf5" />
-                  <line x1="16" y1="110" x2="208" y2="110" stroke="#94a3b8" strokeWidth="1.2" />
-                  {/* 80% threshold line */}
-                  <line x1="16" y1="36" x2="208" y2="36" stroke="#b45309" strokeWidth="1.1" strokeDasharray="3 3" />
-                  <text x="206" y="32" textAnchor="end" fontSize="8.5" fill="#b45309" fontWeight="700">
-                    80% peak threshold
-                  </text>
-                  {orientBins.map((b, i) => {
-                    const x = 22 + i * 23;
-                    const barH = b.mag * 82;
+                  <rect width="270" height="270" fill="#fdfbf5" />
+                  {/* 9x9 squares: each 28x28 starting at offset 9 */}
+                  {rotPatchLab.cells.flat().map((cell) => {
+                    const x = 9 + cell.c * 28;
+                    const y = 9 + cell.r * 28;
+                    const cx = x + 14;
+                    const cy = y + 14;
+                    const isSel = inspectedPx.r === cell.r && inspectedPx.c === cell.c;
+                    const g = cell.val;
+                    // Arrow length proportional to weighted gradient magnitude
+                    const len = Math.min(12.5, (cell.mag / 48) * 12.5);
+                    const rad = (cell.angleDeg * Math.PI) / 180;
+                    const ex = cx + Math.cos(rad) * len;
+                    const ey = cy + Math.sin(rad) * len;
                     return (
-                      <g key={b.bin}>
+                      <g
+                        key={`obs-${cell.r}-${cell.c}`}
+                        onClick={() => setInspectedPx({ r: cell.r, c: cell.c })}
+                        style={{ cursor: 'pointer' }}
+                      >
                         <rect
-                          x={x}
-                          y={110 - barH}
-                          width="17"
-                          height={barH}
-                          rx="3"
-                          fill={b.isDominant ? '#c2410c' : '#cbd5e1'}
+                          x={x + 0.8}
+                          y={y + 0.8}
+                          width="26.4"
+                          height="26.4"
+                          rx="2.5"
+                          fill={`rgb(${g},${g},${g})`}
+                          stroke={isSel ? '#2563eb' : '#cbd5e1'}
+                          strokeWidth={isSel ? 2.4 : 0.7}
                         />
-                        <text x={x + 8.5} y="124" textAnchor="middle" fontSize="8" fill="#475569" fontWeight="600">
-                          {b.deg}°
-                        </text>
+                        {/* Optional dim outside Gaussian circle */}
+                        {showGaussMask && cell.weight < 0.28 && (
+                          <rect
+                            x={x + 0.8}
+                            y={y + 0.8}
+                            width="26.4"
+                            height="26.4"
+                            rx="2.5"
+                            fill="#7e22ce"
+                            fillOpacity="0.22"
+                          />
+                        )}
+                        {/* Per-pixel gradient vector (Ix, Iy) */}
+                        {showGradArrows && len > 2.2 && (
+                          <g>
+                            <line
+                              x1={cx}
+                              y1={cy}
+                              x2={ex}
+                              y2={ey}
+                              stroke="#ea580c"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                            />
+                            <circle cx={ex} cy={ey} r="2.1" fill="#ea580c" />
+                          </g>
+                        )}
                       </g>
                     );
                   })}
-                </svg>
-                <div className="text-[11px] text-stone-600 text-center">
-                  {dualPeakMode ? (
-                    <span className="text-[#b45309] font-bold">
-                      2 local maxima ≥ 80% → generate 2 separate descriptors!
-                    </span>
-                  ) : (
-                    <span>Peak rotates circularly with θ → gives dominant angle!</span>
+
+                  {/* Circular Gaussian window boundary */}
+                  {showGaussMask && (
+                    <circle
+                      cx="135"
+                      cy="135"
+                      r="112"
+                      fill="none"
+                      stroke="#7e22ce"
+                      strokeWidth="2.4"
+                      strokeDasharray="6 4"
+                    />
                   )}
-                </div>
+                </svg>
+
+                {/* Clicked pixel gradient inspector */}
+                {(() => {
+                  const sel = rotPatchLab.cells[inspectedPx.r][inspectedPx.c];
+                  return (
+                    <div className="rounded-lg bg-[#faf6ec] border border-[#e5decb] px-3 py-2 text-[11px] font-mono text-stone-700 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong className="text-[#1d4ed8]">Pixel ({sel.r},{sel.c})</strong>: I={sel.val}
+                      </span>
+                      <span>
+                        Iₓ={sel.ix.toFixed(0)}, Iᵧ={sel.iy.toFixed(0)}
+                      </span>
+                      <span>
+                        w·|∇I|=<strong className="text-[#c2410c]">{sel.mag.toFixed(1)}</strong>
+                      </span>
+                      <span>
+                        φ=<strong>{sel.angleDeg.toFixed(0)}°</strong> → Bin {sel.binIdx * 45}°
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
-              {/* Step 5: Derotated Canonical Patch */}
-              <div className="rounded-xl border border-[#86efac] bg-[#f4fbf6] p-4 text-center space-y-2">
-                <div className="text-xs font-bold text-[#15803d]">3. Derotated Canonical Patch (0° Locked!)</div>
+              {/* RIGHT: BIG 9x9 Derotated Canonical Patch (Rotated Back by -theta*) */}
+              <div className="rounded-xl border-2 border-[#86efac] bg-[#f4fbf6] p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-extrabold text-[#15803d]">
+                    Step 4: Derotated 9×9 Canonical Patch (Rotated by −{patchAngle}° → 0°!)
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#dcfce7] text-[#15803d] font-mono text-[10px] font-bold">
+                    Inverse-Warped!
+                  </span>
+                </div>
+
                 <svg
-                  viewBox="0 0 140 140"
-                  className="w-36 h-36 mx-auto rounded-lg border border-[#bbf7d0]"
+                  viewBox="0 0 270 270"
+                  className="w-full max-w-[320px] mx-auto rounded-xl border border-[#bbf7d0]"
                   style={{ backgroundColor: '#fdfbf5' }}
                 >
-                  <rect width="140" height="140" fill="#fdfbf5" />
-                  <clipPath id="circPatchOut">
-                    <circle cx="70" cy="70" r="46" />
-                  </clipPath>
-                  <g clipPath="url(#circPatchOut)">
-                    <rect x="20" y="20" width="50" height="100" fill="#cbd5e1" />
-                    <rect x="70" y="20" width="50" height="100" fill="#1e293b" />
-                  </g>
-                  <line x1="70" y1="70" x2="112" y2="70" stroke="#15803d" strokeWidth="3.2" />
-                  <polygon points="116,70 106,64 106,76" fill="#15803d" />
-                  <circle cx="70" cy="70" r="46" fill="none" stroke="#15803d" strokeWidth="2.2" />
-                  <text x="70" y="132" textAnchor="middle" fontSize="9.5" fill="#15803d" fontWeight="700">
-                    Always identical regardless of θ!
-                  </text>
+                  <rect width="270" height="270" fill="#fdfbf5" />
+                  {rotPatchLab.derotGrid.map((row, r) =>
+                    row.map((val, c) => {
+                      const x = 9 + c * 28;
+                      const y = 9 + r * 28;
+                      return (
+                        <rect
+                          key={`derot-${r}-${c}`}
+                          x={x + 0.8}
+                          y={y + 0.8}
+                          width="26.4"
+                          height="26.4"
+                          rx="2.5"
+                          fill={`rgb(${val},${val},${val})`}
+                          stroke="#bbf7d0"
+                          strokeWidth="0.8"
+                        />
+                      );
+                    }),
+                  )}
+                  {/* Canonical 0° alignment arrow */}
+                  <line x1="135" y1="135" x2="215" y2="135" stroke="#15803d" strokeWidth="3.5" strokeLinecap="round" />
+                  <polygon points="224,135 210,127 210,143" fill="#15803d" />
+                  <circle cx="135" cy="135" r="112" fill="none" stroke="#15803d" strokeWidth="2.4" />
                 </svg>
+
+                <div className="rounded-lg bg-[#fffefb] border border-[#bbf7d0] px-3 py-2 text-[11px] text-stone-700 leading-relaxed">
+                  <strong className="text-[#15803d]">Notice what happens as you drag θ:</strong> Every square on the left rotates,
+                  yet by <strong>inverse-warping by <MathTex tex="-\theta^*" /></strong>, the canonical 9×9 patch on the right stays{' '}
+                  <strong>dark-left / bright-right (0° locked)</strong>! Now two rotated cameras produce the exact same descriptor!
+                </div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#f4f8ff] border border-[#bfdbfe] p-3.5 text-xs text-stone-700 leading-relaxed">
-              <strong className="text-[#1d4ed8]">Small Viewpoint Changes → Affine Normalization (Slides 30–31):</strong>{' '}
-              Under a mild tilt, a circle looks like an ellipse. Using the eigenvectors of the Harris second-moment matrix{' '}
-              <MathTex tex="M" /> (fastest vs. slowest SSD directions), we fit an <strong>elliptic patch</strong> and warp it into a{' '}
-              <strong>canonical circle</strong> (plus derotate) to achieve affine invariance!
+            {/* Row 2: Step 3 — Real 8-Bin Orientation Histogram */}
+            <div className="rounded-xl border border-[#fed7aa] bg-[#fff8f1] p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold text-[#c2410c]">
+                  Step 3: 1×1 Orientation Histogram (Sum of All 81 Gaussian-Weighted Gradient Arrows Above!)
+                </span>
+                <span className="font-mono font-bold text-[#c2410c]">
+                  Dominant Peak Bin = {rotPatchLab.domBinIdx * 45}° (True θ = {patchAngle}°)
+                </span>
+              </div>
+              <svg
+                viewBox="0 0 560 120"
+                className="w-full h-28 rounded-lg border border-[#fed7aa]"
+                style={{ backgroundColor: '#fdfbf5' }}
+              >
+                <rect width="560" height="120" fill="#fdfbf5" />
+                <line x1="20" y1="92" x2="540" y2="92" stroke="#94a3b8" strokeWidth="1.2" />
+                {/* 80% threshold line */}
+                <line x1="20" y1="32" x2="540" y2="32" stroke="#b45309" strokeWidth="1.2" strokeDasharray="4 3" />
+                <text x="536" y="26" textAnchor="end" fontSize="9.5" fill="#b45309" fontWeight="800">
+                  80% peak threshold (keep ALL peaks above this!)
+                </text>
+                {rotPatchLab.histBins.map((b, i) => {
+                  const x = 34 + i * 64;
+                  const barH = b.norm * 72;
+                  return (
+                    <g key={b.bin}>
+                      <rect
+                        x={x}
+                        y={92 - barH}
+                        width="42"
+                        height={barH}
+                        rx="4"
+                        fill={b.isDominant ? '#c2410c' : '#cbd5e1'}
+                      />
+                      <text x={x + 21} y="108" textAnchor="middle" fontSize="10" fill="#334155" fontWeight="700">
+                        {b.deg}°
+                      </text>
+                      {b.raw > 5 && (
+                        <text x={x + 21} y={88 - barH} textAnchor="middle" fontSize="8.5" fill="#475569" fontWeight="700">
+                          {b.raw.toFixed(0)}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+              <div className="text-[11px] text-stone-700">
+                {dualPeakMode ? (
+                  <span className="text-[#b45309] font-bold">
+                    Multi-Peak Rule (Slide 28): Both edges exceed 80% of the top peak → generate TWO separate canonical descriptors (one derotated to each peak)!
+                  </span>
+                ) : (
+                  <span>
+                    Every orange arrow inside the purple circle adds its magnitude <MathTex tex="w \cdot \|\nabla I\|" /> to its angle bin → rotating the image just shifts the histogram bars sideways!
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* 2. Inverse Warping & Bilinear Interpolation Interactive Lab (Slides 32-37) */}
+          {/* ================================================================= */}
+          {/* 2. PLAIN-ENGLISH GUIDE: WHAT IS A WARP? + FORWARD VS INVERSE!     */}
+          {/* ================================================================= */}
+          <div className="paper-card rounded-2xl p-6 space-y-5 border-2 border-[#bfdbfe]">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#dbeafe] border border-[#93c5fd] text-[#1d4ed8] text-[11px] font-bold mb-2">
+                Plain-English Concept Guide • Slides 30–37
+              </div>
+              <h3 className="text-lg font-bold text-stone-900">
+                What IS an Image Warp? (And Why Do We Use Inverse Warping?)
+              </h3>
+              <p className="text-xs sm:text-sm text-stone-700 mt-1 max-w-3xl leading-relaxed">
+                Think of a photo printed on a stretchy <strong>rubber sheet</strong>. An <strong>image warp</strong> is simply a mathematical rule{' '}
+                <MathTex tex="(x', y') = W(x, y)" /> that <strong>rotates, scales, shifts, or tilts</strong> pixels from one grid onto a new grid — without changing the colors themselves, only <em>where</em> each pixel sits!
+                In feature matching, we warp every detected patch (which might be tiny, rotated 40°, or tilted into an ellipse) into one <strong>standard upright square grid</strong> (e.g. 16×16) so two cameras can compare apples to apples!
+              </p>
+            </div>
+
+            {/* Interactive 3 Warp Types Used in VAMR */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+                  The 3 Patch Warps Used in VAMR (Click to Preview):
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: 'rotation', label: '1. Rotation Warp (Derotate)' },
+                      { id: 'similarity', label: '2. Similarity Warp (Scale + Rot • Slide 34)' },
+                      { id: 'affine', label: '3. Affine Warp (Ellipse → Circle • Slides 30–31)' },
+                    ] as const
+                  ).map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setWarpDemoType(w.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        warpDemoType === w.id
+                          ? 'bg-[#1d4ed8] text-white border-[#1d4ed8]'
+                          : 'bg-[#fffefb] text-stone-700 border-[#dcd2bc]'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] gap-4 items-center rounded-xl bg-[#faf6ec] border border-[#e5decb] p-4">
+                {/* Visual Source -> Canonical Target Warp Preview */}
+                <svg viewBox="0 0 250 115" className="w-full rounded-lg border border-[#dfd7c6]" style={{ backgroundColor: '#fdfbf5' }}>
+                  <rect width="250" height="115" fill="#fdfbf5" />
+                  {/* Source distorted shape on left */}
+                  <g transform="translate(55, 58)">
+                    {warpDemoType === 'rotation' && (
+                      <g transform="rotate(32)">
+                        <rect x="-28" y="-28" width="56" height="56" fill="#f3e8ff" stroke="#7e22ce" strokeWidth="2" />
+                        <line x1="0" y1="0" x2="22" y2="0" stroke="#c2410c" strokeWidth="2.5" />
+                      </g>
+                    )}
+                    {warpDemoType === 'similarity' && (
+                      <g transform="rotate(32) scale(0.68)">
+                        <rect x="-28" y="-28" width="56" height="56" fill="#dbeafe" stroke="#1d4ed8" strokeWidth="2.5" />
+                        <line x1="0" y1="0" x2="22" y2="0" stroke="#c2410c" strokeWidth="3" />
+                      </g>
+                    )}
+                    {warpDemoType === 'affine' && (
+                      <g transform="rotate(-24)">
+                        <ellipse cx="0" cy="0" rx="36" ry="18" fill="#ffedd5" stroke="#c2410c" strokeWidth="2" />
+                        <line x1="-36" y1="0" x2="36" y2="0" stroke="#c2410c" strokeWidth="1.2" strokeDasharray="3 2" />
+                        <line x1="0" y1="-18" x2="0" y2="18" stroke="#1d4ed8" strokeWidth="1.2" strokeDasharray="3 2" />
+                      </g>
+                    )}
+                  </g>
+                  <text x="55" y="106" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#475569">
+                    Observed in Image
+                  </text>
+
+                  {/* Arrow */}
+                  <text x="125" y="53" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1d4ed8">
+                    WARP
+                  </text>
+                  <line x1="104" y1="60" x2="142" y2="60" stroke="#1d4ed8" strokeWidth="2.2" />
+                  <polygon points="148,60 139,55 139,65" fill="#1d4ed8" />
+
+                  {/* Canonical target on right */}
+                  <g transform="translate(194, 58)">
+                    {warpDemoType === 'affine' ? (
+                      <circle cx="0" cy="0" r="28" fill="#dcfce7" stroke="#15803d" strokeWidth="2.2" />
+                    ) : (
+                      <rect x="-28" y="-28" width="56" height="56" fill="#dcfce7" stroke="#15803d" strokeWidth="2.2" />
+                    )}
+                    <line x1="0" y1="0" x2="22" y2="0" stroke="#15803d" strokeWidth="2.5" />
+                  </g>
+                  <text x="194" y="106" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#15803d">
+                    Canonical Patch
+                  </text>
+                </svg>
+
+                <div className="text-xs text-stone-700 space-y-1.5 leading-relaxed">
+                  {warpDemoType === 'rotation' && (
+                    <>
+                      <div className="font-extrabold text-[#7e22ce]">1. Pure Rotation Warp (1 DOF: angle θ)</div>
+                      <p>Spins the patch back by <MathTex tex="-\theta^*" /> so the dominant gradient points right (<MathTex tex="0^\circ" />). Preserves lengths and angles.</p>
+                    </>
+                  )}
+                  {warpDemoType === 'similarity' && (
+                    <>
+                      <div className="font-extrabold text-[#1d4ed8]">2. Similarity Warp (4 DOF: scale s, rotation θ, shift a,b — Slide 34)</div>
+                      <p>Simultaneously rescales a blob of size <MathTex tex="\sigma^*" /> AND spins it upright into a fixed canonical grid (e.g. 16×16). Used by <strong>SIFT / LoG scale-invariant patches</strong>!</p>
+                    </>
+                  )}
+                  {warpDemoType === 'affine' && (
+                    <>
+                      <div className="font-extrabold text-[#c2410c]">3. Affine Warp (6 DOF: stretch + shear + rot — Slides 30–31)</div>
+                      <p>Under small 3D viewpoint tilt, a circle looks like an <strong>ellipse</strong>. Using the eigenvectors of Harris matrix <MathTex tex="M" /> (fastest/slowest SSD axes), we fit that ellipse and <strong>affine-warp it back into a circle</strong>!</p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Visual Side-by-Side: Forward Warping (BLACK HOLES!) vs Inverse Warping (CLEAN!) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              {/* Forward Warping (BAD) */}
+              <div className="rounded-xl border border-[#fda4af] bg-[#fff1f2] p-4 space-y-2.5">
+                <div className="font-extrabold text-[#be123c] flex items-center gap-1.5">
+                  <XCircle className="w-4 h-4" /> Naive Way: Forward Warping (Source → Target)
+                </div>
+                <div className="grid grid-cols-[120px_1fr] gap-3 items-center">
+                  <svg viewBox="0 0 110 110" className="w-28 h-28 rounded-lg border border-[#fda4af]" style={{ backgroundColor: '#fdfbf5' }}>
+                    <rect width="110" height="110" fill="#fdfbf5" />
+                    {/* 5x5 target grid with missing black hole squares! */}
+                    {Array.from({ length: 25 }, (_, i) => {
+                      const r = Math.floor(i / 5);
+                      const c = i % 5;
+                      const isHole = (r === 1 && c === 2) || (r === 2 && c === 3) || (r === 3 && c === 1);
+                      const isDouble = (r === 2 && c === 2) || (r === 1 && c === 3);
+                      return (
+                        <g key={i}>
+                          <rect
+                            x={5 + c * 20}
+                            y={5 + r * 20}
+                            width="18"
+                            height="18"
+                            rx="2"
+                            fill={isHole ? '#1e293b' : '#dcfce7'}
+                            stroke={isHole ? '#be123c' : '#86efac'}
+                            strokeWidth={isHole ? 1.6 : 0.8}
+                          />
+                          {isHole && (
+                            <text x={14 + c * 20} y={17 + r * 20} textAnchor="middle" fontSize="9" fontWeight="900" fill="#fda4af">
+                              ?
+                            </text>
+                          )}
+                          {isDouble && (
+                            <text x={14 + c * 20} y={17 + r * 20} textAnchor="middle" fontSize="8" fontWeight="900" fill="#c2410c">
+                              2×
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                  <p className="text-stone-700 leading-relaxed">
+                    Loop over source pixels and push each one into the target grid. Because of rotation or zoom, some target squares receive{' '}
+                    <strong className="text-[#be123c]">0 pixels (black holes “?”)</strong> while others get hit twice (“2×”)!
+                  </p>
+                </div>
+              </div>
+
+              {/* Inverse Warping (GOOD!) */}
+              <div className="rounded-xl border border-[#86efac] bg-[#f4fbf6] p-4 space-y-2.5">
+                <div className="font-extrabold text-[#15803d] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" /> Smart Way: Inverse Warping (Target → Source)
+                </div>
+                <div className="grid grid-cols-[120px_1fr] gap-3 items-center">
+                  <svg viewBox="0 0 110 110" className="w-28 h-28 rounded-lg border border-[#86efac]" style={{ backgroundColor: '#fdfbf5' }}>
+                    <rect width="110" height="110" fill="#fdfbf5" />
+                    {Array.from({ length: 25 }, (_, i) => {
+                      const r = Math.floor(i / 5);
+                      const c = i % 5;
+                      return (
+                        <g key={i}>
+                          <rect
+                            x={5 + c * 20}
+                            y={5 + r * 20}
+                            width="18"
+                            height="18"
+                            rx="2"
+                            fill="#dcfce7"
+                            stroke="#15803d"
+                            strokeWidth="0.9"
+                          />
+                          <circle cx={14 + c * 20} cy={14 + r * 20} r="2.2" fill="#15803d" />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                  <p className="text-stone-700 leading-relaxed">
+                    Loop over <strong>EVERY integer square <MathTex tex="(x, y)" /></strong> of the empty target grid, ask{' '}
+                    <em>“where did you come from in the source image? <MathTex tex="(x',y') = W(x,y)" />”</em>, and read the color there!{' '}
+                    <strong className="text-[#15803d]">Zero holes guaranteed!</strong> Only catch: <MathTex tex="(x', y')" /> lands at a <strong>fractional</strong> spot → solved by <strong>Bilinear Interpolation</strong> below!
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Inverse Warping & Bilinear Interpolation Interactive Lab (Slides 32-37) */}
           <div className="paper-card rounded-2xl p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

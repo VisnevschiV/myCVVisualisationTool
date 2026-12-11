@@ -51,8 +51,9 @@ function gaussPdf(x: number, mu: number, sd: number): number {
   return Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI));
 }
 
-export function SiftAndMatchingLab() {
-  const [tab, setTab] = useState<SiftTab>('descriptor');
+export function SiftAndMatchingLab({ lockedTab }: { lockedTab?: SiftTab } = {}) {
+  const [internalTab, setTab] = useState<SiftTab>(lockedTab ?? 'descriptor');
+  const tab = lockedTab ?? internalTab;
 
   // --- Tab 1: SIFT 128-D Descriptor & Illumination (Slides 41-43) ---
   const [selectedCell, setSelectedCell] = useState(5); // row 1, col 1
@@ -174,8 +175,8 @@ export function SiftAndMatchingLab() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="paper-card rounded-2xl p-6 space-y-4">
+      {/* Header (hidden when embedded with lockedTab inside a thematic section) */}
+      {!lockedTab && <div className="paper-card rounded-2xl p-6 space-y-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f3e8ff] border border-[#d8b4fe] text-[#7e22ce] text-[11px] font-bold mb-2">
             Lecture 06 • Slides 39–72 (David Lowe, IJCV 2004)
@@ -229,7 +230,7 @@ export function SiftAndMatchingLab() {
             Part C: Feature Matching &amp; Lowe 0.8 Ratio (Slides 67–72)
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* ================================================================= */}
       {/* PART A: 128-D SIFT DESCRIPTOR & L2 NORMALIZATION (Slides 41-43)   */}
